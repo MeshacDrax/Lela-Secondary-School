@@ -34,22 +34,27 @@ export async function login(email: string, password: string) {
 }
 
 export async function downloadReport(moduleKey: string, token: string, format: "pdf" | "excel", query = "") {
-  const response = await fetch(`${API_BASE}/api/reports/${moduleKey}?format=${format}&q=${encodeURIComponent(query)}`, {
+  await downloadApiFile(`/api/reports/${moduleKey}?format=${format}&q=${encodeURIComponent(query)}`, token, `${moduleKey}-report.${format === "pdf" ? "pdf" : "csv"}`);
+}
+
+export async function downloadApiFile(path: string, token: string, fallbackFilename: string) {
+  const response = await fetch(`${API_BASE}${path}`, {
     headers: {
       Authorization: `Bearer ${token}`
     }
   });
 
   if (!response.ok) {
-    throw new Error("Report export failed");
+    throw new Error("File download failed");
   }
 
   const blob = await response.blob();
-  const extension = format === "pdf" ? "pdf" : "csv";
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename = disposition.match(/filename="?(?<filename>[^"]+)"?/)?.groups?.filename ?? fallbackFilename;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${moduleKey}-report.${extension}`;
+  anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
 }

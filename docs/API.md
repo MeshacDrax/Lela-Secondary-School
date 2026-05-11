@@ -25,6 +25,8 @@ Returns a JWT and the authenticated user.
 
 Returns the current authenticated user.
 
+Parent and student demo users include `linkedStudentId`; portal-facing module data is scoped to that linked student.
+
 ### GET `/api/auth/demo-users`
 
 Returns demo users without passwords.
@@ -40,6 +42,10 @@ Returns school profile, role-visible modules, analytics metrics, quick actions, 
 ### GET `/api/modules`
 
 Returns the modules visible to the signed-in role.
+
+### GET `/api/announcements`
+
+Returns role-visible announcements and notification items for the signed-in user.
 
 ### GET `/api/:module?q=<search>`
 
@@ -63,6 +69,8 @@ Supported module keys:
 
 The optional `q` parameter performs broad JSON-backed filtering in demo mode. In production, replace this with indexed database queries.
 
+For `PARENT` and `STUDENT` roles, portal-sensitive data such as finance and portal records is scoped to the authenticated `linkedStudentId`.
+
 ## Writes
 
 ### POST `/api/students`
@@ -82,6 +90,18 @@ Creates an attendance summary. QR mode can be marked with `qrEnabled: true`.
 Roles: `ADMIN`, `ACCOUNTANT`, `PARENT`
 
 Accepts an M-Pesa-ready payment initiation request and returns a demo checkout request id.
+
+### GET `/api/students/:studentId/report-card`
+
+Roles: `ADMIN`, `PRINCIPAL`, `TEACHER`, `PARENT`, `STUDENT`
+
+Downloads a compact PDF report card. Parent and student users can only download report cards linked to their portal account.
+
+### GET `/api/finance/receipts/:receiptNo`
+
+Roles: `ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `PARENT`, `STUDENT`
+
+Downloads a compact PDF fee receipt. Parent and student users can only download receipts linked to their portal account.
 
 ## Finance
 
