@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AuthUser } from "@lela/shared";
 import {
-  BarChart3,
   BedDouble,
   Bell,
   BookOpenCheck,
@@ -16,18 +15,15 @@ import {
   GraduationCap,
   LibraryBig,
   LogOut,
-  Menu,
   MessagesSquare,
   MonitorSmartphone,
   Moon,
-  Plus,
   ReceiptText,
   Search,
   ShieldCheck,
   Sparkles,
   Sun,
   UsersRound,
-  X
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { apiRequest, downloadReport, login, realtimeUrl } from "./api/client";
@@ -178,7 +174,6 @@ export default function App() {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("System ready");
   const [loginError, setLoginError] = useState("");
   const { theme, setTheme } = useTheme();
@@ -283,7 +278,8 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}>
+      <div className="workspace">
+        <header className="site-header">
         <div className="brand-block">
           <div className="crest">LS</div>
           <div>
@@ -292,15 +288,13 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="module-nav">
+        <nav className="module-nav" aria-label="Main navigation">
           <button
             className={activeModule === "dashboard" ? "nav-item active" : "nav-item"}
             onClick={() => {
               setActiveModule("dashboard");
-              setMenuOpen(false);
             }}
           >
-            <BarChart3 size={18} />
             Dashboard
           </button>
           {dashboard.modules.map((module) => {
@@ -311,7 +305,6 @@ export default function App() {
                 className={activeModule === module.key ? "nav-item active" : "nav-item"}
                 onClick={() => {
                   setActiveModule(module.key);
-                  setMenuOpen(false);
                 }}
               >
                 <Icon size={18} />
@@ -320,14 +313,8 @@ export default function App() {
             );
           })}
         </nav>
-      </aside>
-
-      <div className="workspace">
-        <header className="topbar">
-          <button className="icon-button mobile-only" onClick={() => setMenuOpen((value) => !value)} aria-label="Toggle menu">
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
-          <div>
+        <div className="topbar">
+          <div className="page-heading">
             <p className="eyebrow">Lela Secondary School</p>
             <h1>{activeModule === "dashboard" ? "Command Dashboard" : selectedModule?.label}</h1>
           </div>
@@ -350,11 +337,12 @@ export default function App() {
               <LogOut size={18} />
             </button>
           </div>
+        </div>
         </header>
 
         <main>
           {activeModule === "dashboard" ? (
-            <DashboardView data={dashboard} onOpenModule={setActiveModule} />
+            <DashboardView data={dashboard} />
           ) : (
             <ModuleView
               module={selectedModule}
@@ -448,9 +436,31 @@ function LoginScreen({
   );
 }
 
-function DashboardView({ data, onOpenModule }: { data: DashboardData; onOpenModule: (module: string) => void }) {
+function DashboardView({ data }: { data: DashboardData }) {
   return (
     <div className="dashboard-grid">
+      <section className="school-hero" aria-label="Lela Secondary School">
+        <img src="/school-gate.jpeg" alt="The entrance gate of Lela Secondary School" />
+        <div className="school-hero-copy">
+          <p className="eyebrow">Welcome to</p>
+          <h2>{data.school.name}</h2>
+          <p>{data.school.motto}</p>
+        </div>
+      </section>
+
+      <section className="mission-vision">
+        <article className="panel">
+          <p className="eyebrow">Our purpose</p>
+          <h2>Our Mission</h2>
+          <p>To provide quality education that nurtures knowledgeable, disciplined and responsible learners ready to serve their communities.</p>
+        </article>
+        <article className="panel">
+          <p className="eyebrow">Our aspiration</p>
+          <h2>Our Vision</h2>
+          <p>To be a centre of excellence that empowers every learner to reach their potential and contribute positively to society.</p>
+        </article>
+      </section>
+
       <section className="metric-grid">
         {data.metrics.map((metric) => (
           <article className={`metric-card metric-${metric.tone}`} key={metric.label}>
@@ -459,92 +469,6 @@ function DashboardView({ data, onOpenModule }: { data: DashboardData; onOpenModu
             <small>{metric.trend}</small>
           </article>
         ))}
-      </section>
-
-      <section className="main-grid">
-        <article className="panel wide">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Weekly Attendance</p>
-              <h2>Daily Presence</h2>
-            </div>
-            <CalendarCheck size={20} />
-          </div>
-          <BarSeries data={data.charts.attendance} suffix="%" />
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Academic Mean</p>
-              <h2>By Form</h2>
-            </div>
-            <BookOpenCheck size={20} />
-          </div>
-          <BarSeries data={data.charts.performance} />
-        </article>
-      </section>
-
-      <section className="quick-grid">
-        {data.quickActions.map((action) => (
-          <button className="quick-action" key={action}>
-            <Plus size={17} />
-            {action}
-          </button>
-        ))}
-      </section>
-
-      <section className="module-grid">
-        {data.modules.map((module) => {
-          const Icon = iconMap[module.icon] ?? Boxes;
-          return (
-            <button key={module.key} className="module-card" onClick={() => onOpenModule(module.key)}>
-              <Icon size={22} />
-              <strong>{module.label}</strong>
-              <ChevronRight size={18} />
-            </button>
-          );
-        })}
-      </section>
-
-      <section className="main-grid">
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">AI Insights</p>
-              <h2>Interventions</h2>
-            </div>
-            <Sparkles size={20} />
-          </div>
-          <div className="stack-list">
-            {data.aiHighlights.map((item) => (
-              <div className="insight-row" key={item.id}>
-                <span className={`status ${item.risk === "High" ? "status-red" : "status-green"}`}>{item.risk}</span>
-                <strong>{item.student}</strong>
-                <p>{item.recommendation}</p>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <p className="eyebrow">Notifications</p>
-              <h2>Announcements</h2>
-            </div>
-            <Bell size={20} />
-          </div>
-          <div className="stack-list">
-            {data.notifications.map((item) => (
-              <div className="notification-row" key={item.id}>
-                <span className={`dot dot-${item.tone}`} />
-                <span>{item.title}</span>
-                {item.unread ? <strong>New</strong> : null}
-              </div>
-            ))}
-          </div>
-        </article>
       </section>
     </div>
   );
