@@ -281,7 +281,7 @@ export default function App() {
       <div className="workspace">
         <header className="site-header">
         <div className="brand-block">
-          <img className="crest" src="/lela-school-logo.png" alt="Lela Secondary School logo" />
+          <img className="crest" src={`${import.meta.env.BASE_URL}lela-school-logo.png`} alt="Lela Secondary School logo" />
           <div>
             <strong>Lela Secondary School</strong>
             <span>{dashboard.school.currentTerm} · {dashboard.school.academicYear}</span>
@@ -388,7 +388,7 @@ function LoginScreen({
       </button>
       <section className="login-panel">
         <div className="login-identity">
-          <img className="large-crest" src="/lela-school-logo.png" alt="Lela Secondary School logo" />
+          <img className="large-crest" src={`${import.meta.env.BASE_URL}lela-school-logo.png`} alt="Lela Secondary School logo" />
           <p className="eyebrow">Secure School Management</p>
           <h1>Lela Secondary School</h1>
           <div className="login-stats">
@@ -440,7 +440,7 @@ function DashboardView({ data }: { data: DashboardData }) {
   return (
     <div className="dashboard-grid">
       <section className="school-hero" aria-label="Lela Secondary School">
-        <img src="/school-gate.jpeg" alt="The entrance gate of Lela Secondary School" />
+        <img src={`${import.meta.env.BASE_URL}school-gate.jpeg`} alt="The entrance gate of Lela Secondary School" />
         <div className="school-hero-copy">
           <p className="eyebrow">Welcome to</p>
           <h2>{data.school.name}</h2>
