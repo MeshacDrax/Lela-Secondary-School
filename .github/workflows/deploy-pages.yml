@@ -32,7 +32,9 @@ jobs:
         run: npm ci
 
       - name: Build web app
-        run: npm --workspace @lela/web run build
+        run: |
+          npm --workspace @lela/shared run build
+          npm --workspace @lela/web run build
         env:
           VITE_BASE_PATH: /Lela-Secondary-School/
           VITE_API_BASE_URL: ""
