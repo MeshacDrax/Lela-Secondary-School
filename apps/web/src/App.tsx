@@ -281,7 +281,7 @@ export default function App() {
       <div className="workspace">
         <header className="site-header">
         <div className="brand-block">
-          <div className="crest">LS</div>
+          <img className="crest" src="/lela-school-logo.png" alt="Lela Secondary School logo" />
           <div>
             <strong>Lela Secondary School</strong>
             <span>{dashboard.school.currentTerm} · {dashboard.school.academicYear}</span>
@@ -388,7 +388,7 @@ function LoginScreen({
       </button>
       <section className="login-panel">
         <div className="login-identity">
-          <div className="large-crest">LS</div>
+          <img className="large-crest" src="/lela-school-logo.png" alt="Lela Secondary School logo" />
           <p className="eyebrow">Secure School Management</p>
           <h1>Lela Secondary School</h1>
           <div className="login-stats">

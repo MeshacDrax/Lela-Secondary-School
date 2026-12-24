@@ -116,17 +116,16 @@ button {
   display: grid;
   place-items: center;
   border: 2px solid var(--gold);
-  color: var(--gold);
-  background: rgba(245, 241, 230, 0.1);
-  font-weight: 900;
+  background: #fff;
+  object-fit: contain;
 }
 
 .large-crest {
   width: 92px;
   height: 92px;
   border-radius: 8px;
-  font-size: 34px;
   margin-bottom: 26px;
+  padding: 5px;
 }
 
 .login-identity h1 {
@@ -285,8 +284,7 @@ button {
   width: 44px;
   height: 44px;
   border-radius: 8px;
-  background: var(--green);
-  color: var(--bg);
+  padding: 3px;
 }
 
 .brand-block strong,
