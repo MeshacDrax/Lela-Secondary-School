@@ -3,44 +3,44 @@
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
-  background: #f5f7f2;
-  color: #1f2a24;
-  --bg: #f5f7f2;
-  --surface: #ffffff;
-  --surface-strong: #fdfbf2;
-  --text: #1f2a24;
-  --muted: #66736b;
-  --line: #dfe6dd;
-  --green: #0f7a3a;
-  --green-strong: #095d2a;
-  --green-soft: #e7f4eb;
-  --gold: #d7a928;
-  --gold-soft: #fbf3d9;
-  --red: #c24136;
-  --red-soft: #fbe6e2;
-  --blue: #376f92;
-  --shadow: 0 18px 50px rgba(31, 42, 36, 0.08);
+  background: #f5f1e6;
+  color: #173c27;
+  --bg: #f5f1e6;
+  --surface: #f5f1e6;
+  --surface-strong: #f5f1e6;
+  --text: #173c27;
+  --muted: #7a817c;
+  --line: #7a817c;
+  --green: #173c27;
+  --green-strong: #173c27;
+  --green-soft: #f5f1e6;
+  --gold: #7a817c;
+  --gold-soft: #f5f1e6;
+  --red: #7a817c;
+  --red-soft: #f5f1e6;
+  --blue: #7a817c;
+  --shadow: none;
 }
 
 :root[data-theme="dark"] {
-  color-scheme: dark;
-  background: #141a16;
-  color: #f4f7f1;
-  --bg: #141a16;
-  --surface: #1d251f;
-  --surface-strong: #252d22;
-  --text: #f4f7f1;
-  --muted: #aab5ad;
-  --line: #344237;
-  --green: #4db675;
-  --green-strong: #77d796;
-  --green-soft: #1d3525;
-  --gold: #e2bd4f;
-  --gold-soft: #3a321d;
-  --red: #f08073;
-  --red-soft: #432522;
-  --blue: #7fb1c9;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+  color-scheme: light;
+  background: #f5f1e6;
+  color: #173c27;
+  --bg: #f5f1e6;
+  --surface: #f5f1e6;
+  --surface-strong: #f5f1e6;
+  --text: #173c27;
+  --muted: #7a817c;
+  --line: #7a817c;
+  --green: #173c27;
+  --green-strong: #173c27;
+  --green-soft: #f5f1e6;
+  --gold: #7a817c;
+  --gold-soft: #f5f1e6;
+  --red: #7a817c;
+  --red-soft: #f5f1e6;
+  --blue: #7a817c;
+  --shadow: none;
 }
 
 * {
@@ -69,8 +69,8 @@ button {
   place-items: center;
   padding: 28px;
   background:
-    linear-gradient(90deg, rgba(15, 122, 58, 0.08) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(215, 169, 40, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23, 60, 39, 0.08) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(122, 129, 124, 0.09) 1px, transparent 1px),
     var(--bg);
   background-size: 48px 48px;
 }
@@ -108,7 +108,7 @@ button {
   flex-direction: column;
   justify-content: center;
   background: var(--green);
-  color: white;
+  color: var(--bg);
 }
 
 .large-crest,
@@ -117,7 +117,7 @@ button {
   place-items: center;
   border: 2px solid var(--gold);
   color: var(--gold);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(245, 241, 230, 0.1);
   font-weight: 900;
 }
 
@@ -143,10 +143,10 @@ button {
 }
 
 .login-stats span {
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  border: 1px solid #f5f1e6;
   border-radius: 8px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(245, 241, 230, 0.12);
 }
 
 .login-card {
@@ -197,7 +197,7 @@ button {
 .login-card input:focus,
 .search-box input:focus {
   border-color: var(--green);
-  box-shadow: 0 0 0 3px rgba(15, 122, 58, 0.14);
+  box-shadow: none;
 }
 
 .primary-button,
@@ -220,7 +220,7 @@ button {
   min-height: 46px;
   border-radius: 8px;
   background: var(--green);
-  color: white;
+  color: var(--bg);
   font-weight: 800;
 }
 
@@ -238,7 +238,7 @@ button {
 .form-error {
   color: var(--red);
   background: var(--red-soft);
-  border: 1px solid rgba(194, 65, 54, 0.2);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
 }
@@ -286,7 +286,7 @@ button {
   height: 44px;
   border-radius: 8px;
   background: var(--green);
-  color: white;
+  color: var(--bg);
 }
 
 .brand-block strong,
@@ -930,12 +930,8 @@ tr:last-child td {
 }
 
 .status-gold {
-  color: #7a5600;
+  color: var(--muted);
   background: var(--gold-soft);
-}
-
-:root[data-theme="dark"] .status-gold {
-  color: #f4d77b;
 }
 
 .status-red {
@@ -1022,7 +1018,7 @@ tr:last-child td {
   min-height: clamp(260px, 35vw, 470px);
   overflow: hidden;
   border-radius: 12px;
-  background: #173c27;
+  background: var(--green);
   box-shadow: var(--shadow);
 }
 
@@ -1030,7 +1026,7 @@ tr:last-child td {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(10, 31, 20, 0.76), rgba(10, 31, 20, 0.05) 78%);
+  background: linear-gradient(90deg, rgba(23, 60, 39, 0.76), rgba(23, 60, 39, 0.05) 78%);
 }
 
 .school-hero img {
@@ -1050,7 +1046,7 @@ tr:last-child td {
   flex-direction: column;
   justify-content: center;
   padding: clamp(24px, 6vw, 70px);
-  color: #fff;
+  color: var(--bg);
 }
 
 .school-hero-copy h2 {
@@ -1233,7 +1229,7 @@ tr:last-child td {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(15, 22, 17, 0.45);
+  background: rgba(23, 60, 39, 0.45);
   padding: 24px;
   z-index: 100;
 }
