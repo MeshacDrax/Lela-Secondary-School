@@ -79,10 +79,34 @@ export const fallbackRecords: Record<string, Array<Record<string, unknown>>> = {
       attendanceRate: 98,
       averageScore: 88,
       feeBalance: 0
+    },
+    {
+      id: "std-1003",
+      studentId: "LS-2025-0119",
+      name: "Brian Mutiso",
+      className: "Grade 10",
+      stream: "White",
+      guardian: "Lydia Mutiso",
+      attendanceRate: 89,
+      averageScore: 61,
+      feeBalance: 23600
     }
   ],
   finance: [
     { id: "fin-001", studentId: "std-1001", student: "Amani Were", billed: 52000, paid: 39200, balance: 12800, lastReceipt: "RCT-2026-2881" },
-    { id: "fin-002", studentId: "std-1002", student: "Neema Akinyi", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910" }
+    { id: "fin-002", studentId: "std-1002", student: "Neema Akinyi", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910" },
+    { id: "fin-003", studentId: "std-1003", student: "Brian Mutiso", billed: 52000, paid: 28400, balance: 23600, lastReceipt: "RCT-2026-2733" }
   ]
 };
+
+export const fallbackExpenseRecords: Array<Record<string, unknown>> = [
+  { id: "exp-001", recordType: "Expense", category: "Laboratory", description: "Physics practical materials", vendor: "Science Supplies Ltd", amount: 84000, status: "Approved", recordedBy: "Susan Kilonzo" },
+  { id: "exp-002", recordType: "Purchase", category: "Transport", description: "Bus maintenance", vendor: "Lela Motors", amount: 126000, status: "Pending Approval", recordedBy: "Susan Kilonzo" },
+  { id: "exp-003", recordType: "Expense", category: "Library", description: "Digital journal subscription", vendor: "Academic Journals KE", amount: 45000, status: "Approved", recordedBy: "Susan Kilonzo" }
+];
+
+export const fallbackPaymentRecords: Array<Record<string, unknown>> = [
+  { id: "pay-001", studentId: "std-1001", student: "Amani Were", amount: 39200, method: "M-Pesa", reference: "RCT-2026-2881", paidAt: "2026-05-07T08:12:00.000Z", status: "Submitted", recordedBy: "Susan Kilonzo" },
+  { id: "pay-002", studentId: "std-1002", student: "Neema Akinyi", amount: 52000, method: "Bank transfer", reference: "RCT-2026-2910", paidAt: "2026-05-07T09:40:00.000Z", status: "Submitted", recordedBy: "Susan Kilonzo" },
+  { id: "pay-003", studentId: "std-1003", student: "Brian Mutiso", amount: 28400, method: "M-Pesa", reference: "RCT-2026-2733", paidAt: "2026-05-06T14:23:00.000Z", status: "Submitted", recordedBy: "Susan Kilonzo" }
+];

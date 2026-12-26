@@ -1346,6 +1346,19 @@ tr:last-child td {
   padding: 25px;
 }
 
+.row-actions-cell {
+  white-space: nowrap;
+}
+
+.approve-action {
+  margin-right: 6px;
+}
+
+.reject-action {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
 .detail-actions {
   margin-top: 18px;
 }

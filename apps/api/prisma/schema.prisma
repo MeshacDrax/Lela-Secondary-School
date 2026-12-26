@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   ADMIN
   PRINCIPAL
+  DEPUTY_PRINCIPAL
   TEACHER
   STUDENT
   PARENT

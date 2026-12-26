@@ -23,7 +23,8 @@ const router = Router();
 
 const leadership: Role[] = ["ADMIN", "PRINCIPAL"];
 const teachingStaff: Role[] = ["ADMIN", "PRINCIPAL", "TEACHER"];
-const financeStaff: Role[] = ["ADMIN", "PRINCIPAL", "ACCOUNTANT"];
+const financeViewRoles: Role[] = ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"];
+const expenseApprovers: Role[] = ["PRINCIPAL", "DEPUTY_PRINCIPAL"];
 
 function textList(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).map((item) => item.trim());
@@ -192,8 +193,62 @@ router.get("/reports/:module", requireAuth, (req, res, next) => {
   }
 });
 
-router.get("/finance/expenses", requireAuth, authorize(["ADMIN", "PRINCIPAL", "ACCOUNTANT"]), (_req, res) => {
+router.get("/finance/expenses", requireAuth, authorize(financeViewRoles), (_req, res) => {
   res.json({ data: expenses });
+});
+
+router.post("/finance/expenses", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
+  const { recordType, category, description, amount, vendor } = req.body ?? {};
+  const numericAmount = Number(amount);
+  if (!(["Expense", "Purchase"].includes(recordType)) || typeof category !== "string" || !category.trim() || typeof description !== "string" || !description.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new ApiError(400, "Expense or purchase type, category, description, and a positive amount are required");
+  }
+  const record = {
+    id: `exp-${nanoid(8)}`,
+    recordType,
+    category: category.trim(),
+    description: description.trim(),
+    vendor: typeof vendor === "string" ? vendor.trim() : "",
+    amount: numericAmount,
+    status: "Pending Approval",
+    recordedBy: req.user!.name,
+    submittedAt: new Date().toISOString()
+  };
+  expenses.unshift(record);
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Submitted ${record.recordType.toLowerCase()} for approval`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
+  res.status(201).json({ data: record });
+});
+
+router.put("/finance/expenses/:id", requireAuth, (req, res, next) => {
+  const record = expenses.find((item) => item.id === req.params.id);
+  if (!record) return next(new ApiError(404, "Expense or purchase record not found"));
+
+  if (req.user?.role === "ACCOUNTANT") {
+    if (record.status !== "Pending Approval") return next(new ApiError(409, "Only pending expense and purchase records can be edited"));
+    const { recordType, category, description, amount, vendor } = req.body ?? {};
+    const numericAmount = Number(amount);
+    if (!(["Expense", "Purchase"].includes(recordType)) || typeof category !== "string" || !category.trim() || typeof description !== "string" || !description.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return next(new ApiError(400, "Expense or purchase type, category, description, and a positive amount are required"));
+    }
+    Object.assign(record, { recordType, category: category.trim(), description: description.trim(), amount: numericAmount, vendor: typeof vendor === "string" ? vendor.trim() : "", updatedAt: new Date().toISOString() });
+    auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited pending ${String(record.recordType).toLowerCase()}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
+    return res.json({ data: record });
+  }
+
+  if (!req.user || !expenseApprovers.includes(req.user.role)) {
+    return next(new ApiError(403, "Only the Principal or Deputy Principal can approve expenses and purchases"));
+  }
+  if (record.status !== "Pending Approval") return next(new ApiError(409, "This expense or purchase has already been reviewed"));
+  const { action, note } = req.body ?? {};
+  if (action !== "approve" && action !== "reject") return next(new ApiError(400, "Approval action must be approve or reject"));
+  Object.assign(record, {
+    status: action === "approve" ? "Approved" : "Rejected",
+    reviewedBy: req.user.name,
+    reviewedAt: new Date().toISOString(),
+    approvalNote: typeof note === "string" ? note.trim() : ""
+  });
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user.name, action: `${action === "approve" ? "Approved" : "Rejected"} ${String(record.recordType).toLowerCase()}: ${String(record.description)}`, module: "Finance", timestamp: new Date().toISOString(), severity: action === "approve" ? "Info" : "Warning" });
+  return res.json({ data: record });
 });
 
 router.post("/finance/payments/mpesa/initiate", requireAuth, authorize(["ADMIN", "ACCOUNTANT", "PARENT"]), (req, res) => {
@@ -429,11 +484,11 @@ router.put("/academics/:id", requireAuth, authorize(teachingStaff), (req, res) =
   res.json({ data: record });
 });
 
-router.get("/finance/payments", requireAuth, authorize(financeStaff), (_req, res) => {
+router.get("/finance/payments", requireAuth, authorize(financeViewRoles), (_req, res) => {
   res.json({ data: paymentTransactions });
 });
 
-router.post("/finance/payments", requireAuth, authorize(financeStaff), (req, res) => {
+router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
   const { studentId, amount, method, reference } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   const account = finance.find((record) => record.studentId === studentId);
@@ -457,10 +512,11 @@ router.post("/finance/payments", requireAuth, authorize(financeStaff), (req, res
   account.balance = Math.max(account.billed - account.paid, 0);
   account.lastReceipt = payment.reference;
   student.feeBalance = account.balance;
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Recorded fee payment ${payment.reference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
   res.status(201).json({ data: payment });
 });
 
-router.put("/finance/payments/:id", requireAuth, authorize(financeStaff), (req, res) => {
+router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
   const payment = paymentTransactions.find((record) => record.id === req.params.id);
   const { amount, method, reference } = req.body ?? {};
   const numericAmount = Number(amount);
@@ -478,10 +534,11 @@ router.put("/finance/payments/:id", requireAuth, authorize(financeStaff), (req, 
   account.balance = Math.max(account.billed - account.paid, 0);
   account.lastReceipt = nextReference;
   student.feeBalance = account.balance;
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited fee payment ${nextReference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
   res.json({ data: payment });
 });
 
-router.get("/finance/summary/balances", requireAuth, authorize(["ADMIN", "PRINCIPAL", "ACCOUNTANT"]), (_req, res) => {
+router.get("/finance/summary/balances", requireAuth, authorize(financeViewRoles), (_req, res) => {
   const totalOutstanding = finance.reduce((sum, item) => sum + item.balance, 0);
   const totalBilled = finance.reduce((sum, item) => sum + item.billed, 0);
   const totalPaid = finance.reduce((sum, item) => sum + item.paid, 0);

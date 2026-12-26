@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { apiRequest, downloadReport, login, realtimeUrl } from "./api/client";
-import { fallbackDashboard, fallbackRecords } from "./data/fallback";
+import { fallbackDashboard, fallbackExpenseRecords, fallbackPaymentRecords, fallbackRecords } from "./data/fallback";
 
 type ModuleItem = {
   key: string;
@@ -43,7 +43,7 @@ type DashboardData = typeof fallbackDashboard & {
 
 type RecordRow = Record<string, unknown>;
 type Theme = "light" | "dark";
-type WorkflowKind = "teacher" | "attendance" | "academics" | "payment";
+type WorkflowKind = "teacher" | "attendance" | "academics" | "payment" | "expense";
 type WorkflowValues = Record<string, string>;
 type StudentAdmission = {
   name: string;
@@ -75,6 +75,7 @@ const iconMap: Record<string, LucideIcon> = {
 const demoAccounts = [
   ["Admin", "admin@lela.sch.ke", "Admin@123"],
   ["Principal", "principal@lela.sch.ke", "Principal@123"],
+  ["Deputy Principal", "deputy@lela.sch.ke", "Deputy@123"],
   ["Teacher", "teacher@lela.sch.ke", "Teacher@123"],
   ["Student", "student@lela.sch.ke", "Student@123"],
   ["Parent", "parent@lela.sch.ke", "Parent@123"],
@@ -90,6 +91,10 @@ const fallbackUsers: Record<string, { password: string; user: AuthUser }> = {
   "principal@lela.sch.ke": {
     password: "Principal@123",
     user: { id: "offline-principal", name: "Daniel Otieno", email: "principal@lela.sch.ke", role: "PRINCIPAL", avatarInitials: "DO" }
+  },
+  "deputy@lela.sch.ke": {
+    password: "Deputy@123",
+    user: { id: "offline-deputy-principal", name: "Ruth Atieno", email: "deputy@lela.sch.ke", role: "DEPUTY_PRINCIPAL", avatarInitials: "RA" }
   },
   "teacher@lela.sch.ke": {
     password: "Teacher@123",
@@ -198,7 +203,7 @@ function formatCell(key: string, value: unknown) {
   if (["active", "published", "sent", "live", "healthy", "complete", "approved", "processed", "success"].includes(statusTone)) {
     return <span className="status status-green">{text}</span>;
   }
-  if (["pending", "marking", "scheduled", "needs service", "1 exception"].includes(statusTone)) {
+  if (["pending", "pending approval", "marking", "scheduled", "needs service", "1 exception"].includes(statusTone)) {
     return <span className="status status-gold">{text}</span>;
   }
   if (["high", "failed"].includes(statusTone)) {
@@ -206,6 +211,24 @@ function formatCell(key: string, value: unknown) {
   }
 
   return text;
+}
+
+function printPaymentReceipt(payment: RecordRow) {
+  const receiptWindow = window.open("", "_blank", "width=720,height=800");
+  if (!receiptWindow) {
+    window.alert("Allow pop-ups to print the payment receipt.");
+    return;
+  }
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  const escapeHtml = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (character) => entities[character] ?? character);
+  const amount = new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", maximumFractionDigits: 2 }).format(Number(payment.amount ?? 0));
+  receiptWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Fee receipt ${escapeHtml(payment.reference)}</title><style>body{font:16px Arial,sans-serif;color:#183322;padding:40px;max-width:680px;margin:auto}header{text-align:center;border-bottom:2px solid #0f7a3a;padding-bottom:18px;margin-bottom:24px}h1{margin:0 0 8px;color:#0f7a3a}h2{margin:0 0 24px}dl{display:grid;grid-template-columns:180px 1fr;gap:14px}dt{font-weight:bold;color:#52665a}dd{margin:0}.amount{font-size:24px;font-weight:bold}.footer{margin-top:40px;border-top:1px solid #ccc;padding-top:16px;color:#52665a}@media print{body{padding:0}}</style></head><body><header><h1>Lela Secondary School</h1><div>Official Student Fee Receipt</div></header><h2>Receipt</h2><dl><dt>Receipt reference</dt><dd>${escapeHtml(payment.reference)}</dd><dt>Student</dt><dd>${escapeHtml(payment.student)}</dd><dt>Payment date</dt><dd>${escapeHtml(payment.paidAt)}</dd><dt>Payment method</dt><dd>${escapeHtml(payment.method)}</dd><dt>Amount received</dt><dd class="amount">${escapeHtml(amount)}</dd><dt>Recorded by</dt><dd>${escapeHtml(payment.recordedBy)}</dd><dt>Status</dt><dd>${escapeHtml(payment.status)}</dd></dl><div class="footer">Thank you. Keep this receipt for your records.</div></body></html>`);
+  receiptWindow.document.close();
+  receiptWindow.focus();
+  receiptWindow.setTimeout(() => {
+    receiptWindow.print();
+    receiptWindow.close();
+  }, 250);
 }
 
 function useTheme() {
@@ -228,6 +251,7 @@ export default function App() {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>(fallbackRecords.students);
   const [paymentHistory, setPaymentHistory] = useState<RecordRow[]>([]);
+  const [expenseRecords, setExpenseRecords] = useState<RecordRow[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("System ready");
@@ -276,12 +300,15 @@ export default function App() {
   }, [token, user]);
 
   useEffect(() => {
-    if (activeModule !== "finance" || !token || !user || !["ADMIN", "PRINCIPAL", "ACCOUNTANT"].includes(user.role)) return;
+    if (activeModule !== "finance" || !token || !user || !["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(user.role)) return;
     if (token.startsWith("offline-")) {
-      setPaymentHistory(readOfflineRecords("payments"));
+      const storedPayments = readOfflineRecords("payments");
+      setPaymentHistory(storedPayments.length ? storedPayments : fallbackPaymentRecords);
+      setExpenseRecords(readOfflineRecords("expenses").length ? readOfflineRecords("expenses") : fallbackExpenseRecords);
       return;
     }
     apiRequest<RecordRow[]>("/api/finance/payments", token).then(setPaymentHistory).catch(() => setPaymentHistory([]));
+    apiRequest<RecordRow[]>("/api/finance/expenses", token).then(setExpenseRecords).catch(() => setExpenseRecords(fallbackExpenseRecords));
   }, [activeModule, token, user]);
 
   useEffect(() => {
@@ -415,7 +442,8 @@ export default function App() {
       teacher: "/api/teachers",
       attendance: "/api/attendance",
       academics: "/api/academics",
-      payment: "/api/finance/payments"
+      payment: "/api/finance/payments",
+      expense: "/api/finance/expenses"
     };
     if (token.startsWith("offline-")) {
       if (kind === "teacher" && !existing) {
@@ -433,9 +461,9 @@ export default function App() {
         };
         localStorage.setItem("lela-offline-teacher-accounts", JSON.stringify([...readOfflineTeacherAccounts(), account]));
       }
-      const key = kind === "payment" ? "payments" : activeModule;
-      const storedRecords = kind === "payment" ? readOfflineRecords("payments") : readOfflineRecords(activeModule);
-      const current = storedRecords.length ? storedRecords : kind === "payment" ? [] : records;
+      const key = kind === "payment" ? "payments" : kind === "expense" ? "expenses" : activeModule;
+      const storedRecords = kind === "payment" ? readOfflineRecords("payments") : kind === "expense" ? readOfflineRecords("expenses") : readOfflineRecords(activeModule);
+      const current = storedRecords.length ? storedRecords : kind === "payment" ? paymentHistory : kind === "expense" ? expenseRecords : records;
       const student = studentDirectory.find((item) => item.id === values.studentId);
       const profileValues = { ...values };
       delete profileValues.password;
@@ -455,6 +483,7 @@ export default function App() {
         } : {}),
         ...(kind === "academics" ? { item: values.assessment, score: Number(values.score), status: "Submitted" } : {}),
         ...(kind === "payment" ? { amount: Number(values.amount), paidAt: new Date().toISOString(), status: "Submitted", recordedBy: user?.name } : {}),
+        ...(kind === "expense" ? { amount: Number(values.amount), status: existing?.status ?? "Pending Approval", recordedBy: existing?.recordedBy ?? user?.name } : {}),
         ...(kind === "attendance" ? { status: values.status, recordedBy: user?.name } : {})
       };
       const updated = existing ? current.map((item) => item.id === existing.id ? record : item) : [record, ...current];
@@ -469,7 +498,8 @@ export default function App() {
           localStorage.setItem("lela-offline-finance", JSON.stringify(nextAccounts));
           return nextAccounts;
         });
-      } else setRecords(updated);
+      } else if (kind === "expense") setExpenseRecords(updated);
+      else setRecords(updated);
       setNotice(kind === "teacher" && !existing ? "Teacher added with an offline login account" : "Saved in offline demo mode");
       return record;
     }
@@ -485,9 +515,32 @@ export default function App() {
       setRecords((current) => current.map((account) => account.studentId === saved.studentId
         ? { ...account, paid: Number(account.paid ?? 0) + delta, balance: Math.max(Number(account.billed ?? 0) - (Number(account.paid ?? 0) + delta), 0), lastReceipt: saved.reference }
         : account));
+    } else if (kind === "expense") {
+      setExpenseRecords((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
     } else setRecords((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
     setNotice(existing ? "Record updated" : "Record submitted");
     return saved;
+  }
+
+  async function handleExpenseDecision(record: RecordRow, action: "approve" | "reject") {
+    try {
+      if (token.startsWith("offline-")) {
+        const updated = expenseRecords.map((item) => item.id === record.id
+          ? { ...item, status: action === "approve" ? "Approved" : "Rejected", reviewedBy: user?.name, reviewedAt: new Date().toISOString() }
+          : item);
+        localStorage.setItem("lela-offline-expenses", JSON.stringify(updated));
+        setExpenseRecords(updated);
+      } else {
+        const saved = await apiRequest<RecordRow>(`/api/finance/expenses/${encodeURIComponent(String(record.id))}`, token, {
+          method: "PUT",
+          body: JSON.stringify({ action })
+        });
+        setExpenseRecords((current) => current.map((item) => item.id === saved.id ? saved : item));
+      }
+      setNotice(action === "approve" ? "Expense or purchase approved" : "Expense or purchase rejected");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not review this expense or purchase");
+    }
   }
 
   if (!user || !token) {
@@ -548,7 +601,7 @@ export default function App() {
               <span>{user.avatarInitials}</span>
               <div>
                 <strong>{user.name}</strong>
-                <small>{user.role}</small>
+                <small>{user.role.replaceAll("_", " ")}</small>
               </div>
             </div>
             <button className="icon-button" onClick={handleLogout} aria-label="Log out">
@@ -574,7 +627,9 @@ export default function App() {
               userRole={user.role}
               students={studentDirectory}
               paymentHistory={paymentHistory}
+              expenseRecords={expenseRecords}
               onWorkflow={handleWorkflow}
+              onExpenseDecision={handleExpenseDecision}
             />
           )}
         </main>
@@ -710,7 +765,9 @@ function ModuleView({
   userRole,
   students,
   paymentHistory,
-  onWorkflow
+  expenseRecords,
+  onWorkflow,
+  onExpenseDecision
 }: {
   module?: ModuleItem;
   records: RecordRow[];
@@ -723,7 +780,9 @@ function ModuleView({
   userRole: Role;
   students: RecordRow[];
   paymentHistory: RecordRow[];
+  expenseRecords: RecordRow[];
   onWorkflow: (kind: WorkflowKind, values: WorkflowValues, existing?: RecordRow) => Promise<RecordRow>;
+  onExpenseDecision: (record: RecordRow, action: "approve" | "reject") => Promise<void>;
 }) {
   const [selectedRecord, setSelectedRecord] = useState<RecordRow | null>(null);
   const [exportStatus, setExportStatus] = useState("Ready");
@@ -752,7 +811,9 @@ function ModuleView({
   const Icon = module ? iconMap[module.icon] ?? Boxes : Boxes;
   const canManageTeachers = userRole === "ADMIN" || userRole === "PRINCIPAL";
   const canTeach = canManageTeachers || userRole === "TEACHER";
-  const canManagePayments = canManageTeachers || userRole === "ACCOUNTANT";
+  const canManagePayments = userRole === "ACCOUNTANT";
+  const canViewFinance = ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(userRole);
+  const canApproveExpenses = userRole === "PRINCIPAL" || userRole === "DEPUTY_PRINCIPAL";
   const workflowAction = module?.key === "teachers" && canManageTeachers
     ? { kind: "teacher" as const, label: "Add Teacher" }
     : module?.key === "attendance" && canTeach
@@ -760,7 +821,7 @@ function ModuleView({
       : module?.key === "academics" && canTeach
         ? { kind: "academics" as const, label: "Record Academic Result" }
         : module?.key === "finance" && canManagePayments
-          ? { kind: "payment" as const, label: "Record Payment" }
+          ? { kind: "payment" as const, label: "Record Fee Payment" }
           : null;
 
   return (
@@ -796,6 +857,9 @@ function ModuleView({
           <button className="primary-button workflow-button" type="button" onClick={() => setWorkflow({ kind: workflowAction.kind })}>
             {workflowAction.label}
           </button>
+        ) : null}
+        {module?.key === "finance" && canManagePayments ? (
+          <button className="secondary-button workflow-button" type="button" onClick={() => setWorkflow({ kind: "expense" })}>Record Expense / Purchase</button>
         ) : null}
       </section>
 
@@ -848,10 +912,10 @@ function ModuleView({
           </div>
         )}
       </section>
-      {module?.key === "finance" && canManagePayments ? (
+      {module?.key === "finance" && canViewFinance ? (
         <section className="table-panel payment-history-panel">
           <div className="table-section-heading">
-            <h3>Payment submissions</h3>
+            <h3>Student fee payments</h3>
             <span>{paymentHistory.length} records</span>
           </div>
           {paymentHistory.length ? (
@@ -866,12 +930,51 @@ function ModuleView({
                     <td>{String(payment.reference ?? "")}</td>
                     <td>{String(payment.paidAt ?? "")}</td>
                     <td>{formatCell("status", payment.status)}</td>
-                    <td><button className="row-action" type="button" onClick={() => setWorkflow({ kind: "payment", record: payment })}>Edit</button></td>
+                    <td className="row-actions-cell">
+                      <button className="row-action" type="button" onClick={() => printPaymentReceipt(payment)}>Print receipt</button>
+                      {canManagePayments ? <button className="row-action" type="button" onClick={() => setWorkflow({ kind: "payment", record: payment })}>Edit</button> : null}
+                    </td>
                   </tr>
                 ))}</tbody>
               </table>
             </div>
           ) : <div className="empty-state compact-empty">No student payments submitted yet</div>}
+        </section>
+      ) : null}
+      {module?.key === "finance" && canViewFinance ? (
+        <section className="table-panel expense-panel">
+          <div className="table-section-heading">
+            <h3>Expenses and purchases</h3>
+            <span>{expenseRecords.length} records</span>
+          </div>
+          {expenseRecords.length ? (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Type</th><th>Category</th><th>Description</th><th>Vendor</th><th>Amount</th><th>Recorded by</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>{expenseRecords.map((expense) => {
+                  const pending = expense.status === "Pending Approval";
+                  return <tr key={String(expense.id)}>
+                    <td>{String(expense.recordType ?? "Expense")}</td>
+                    <td>{String(expense.category ?? "")}</td>
+                    <td>{String(expense.description ?? "")}</td>
+                    <td>{String(expense.vendor ?? "")}</td>
+                    <td>{formatCell("amount", expense.amount)}</td>
+                    <td>{String(expense.recordedBy ?? "")}</td>
+                    <td>{formatCell("status", expense.status)}</td>
+                    <td className="row-actions-cell">
+                      {canManagePayments && pending ? <button className="row-action" type="button" onClick={() => setWorkflow({ kind: "expense", record: expense })}>Edit</button> : null}
+                      {canApproveExpenses && pending ? <>
+                        <button className="row-action approve-action" type="button" onClick={() => void onExpenseDecision(expense, "approve")}>Approve</button>
+                        <button className="row-action reject-action" type="button" onClick={() => void onExpenseDecision(expense, "reject")}>Reject</button>
+                      </> : null}
+                      {!canManagePayments && !canApproveExpenses ? <span>—</span> : null}
+                      {(canManagePayments || canApproveExpenses) && !pending ? <span>Reviewed</span> : null}
+                    </td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          ) : <div className="empty-state compact-empty">No expenses or purchases recorded</div>}
         </section>
       ) : null}
       {selectedRecord ? (
@@ -1019,7 +1122,11 @@ function WorkflowModal({
     score: String(record?.score ?? ""),
     amount: String(record?.amount ?? ""),
     method: String(record?.method ?? "M-Pesa"),
-    reference: String(record?.reference ?? "")
+    reference: String(record?.reference ?? ""),
+    recordType: String(record?.recordType ?? "Expense"),
+    category: String(record?.category ?? ""),
+    description: String(record?.description ?? ""),
+    vendor: String(record?.vendor ?? "")
   }));
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -1028,7 +1135,8 @@ function WorkflowModal({
     teacher: editing ? "Edit teacher assignments" : "Onboard a teacher",
     attendance: editing ? "Edit attendance" : "Record student attendance",
     academics: editing ? "Edit academic result" : "Record academic result",
-    payment: editing ? "Edit payment" : "Submit student payment"
+    payment: editing ? "Edit payment" : "Submit student payment",
+    expense: editing ? "Edit pending expense or purchase" : "Record an expense or purchase"
   };
 
   const fields: Array<{ key: string; label: string; type?: string; required?: boolean; options?: string[]; studentOptions?: boolean }> = kind === "teacher"
@@ -1055,11 +1163,17 @@ function WorkflowModal({
             { key: "score", label: "Score (0–100)", type: "number", required: true },
             { key: "remarks", label: "Remarks" }
           ]
-        : [
+        : kind === "payment" ? [
             ...(!editing ? [{ key: "studentId", label: "Student", required: true, studentOptions: true }] : []),
             { key: "amount", label: "Amount (KES)", type: "number", required: true },
             { key: "method", label: "Payment method", options: ["M-Pesa", "Cash", "Bank transfer", "Cheque"], required: true },
             { key: "reference", label: "Receipt or transaction reference" }
+          ] : [
+            { key: "recordType", label: "Record type", options: ["Expense", "Purchase"], required: true },
+            { key: "category", label: "Category", required: true },
+            { key: "description", label: "Description", required: true },
+            { key: "vendor", label: "Supplier / payee" },
+            { key: "amount", label: "Amount (KES)", type: "number", required: true }
           ];
 
   function updateField(key: string, value: string) {

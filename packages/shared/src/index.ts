@@ -1,6 +1,7 @@
 export const roles = [
   "ADMIN",
   "PRINCIPAL",
+  "DEPUTY_PRINCIPAL",
   "TEACHER",
   "STUDENT",
   "PARENT",

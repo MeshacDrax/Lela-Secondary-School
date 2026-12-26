@@ -38,11 +38,19 @@ GitHub Pages hosts the frontend only. The Express API should be deployed separat
 | --- | --- | --- |
 | Admin | admin@lela.sch.ke | Admin@123 |
 | Principal | principal@lela.sch.ke | Principal@123 |
+| Deputy Principal | deputy@lela.sch.ke | Deputy@123 |
 | Teacher | teacher@lela.sch.ke | Teacher@123 |
 | Student | student@lela.sch.ke | Student@123 |
 | Parent | parent@lela.sch.ke | Parent@123 |
 | Accountant | accounts@lela.sch.ke | Accounts@123 |
 | Librarian | librarian@lela.sch.ke | Library@123 |
+
+## Finance Workflows
+
+- Accountants record student fee payments and can print or edit submitted payment receipts.
+- Accountants record expenses and school purchases; each starts as pending approval.
+- Principals and Deputy Principals approve or reject pending expenses and purchase payments.
+- Expense and payment records use in-memory demo storage until the production database repositories are connected.
 
 ## Production Notes
 
