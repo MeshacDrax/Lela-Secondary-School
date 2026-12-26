@@ -43,6 +43,14 @@ type DashboardData = typeof fallbackDashboard & {
 
 type RecordRow = Record<string, unknown>;
 type Theme = "light" | "dark";
+type StudentAdmission = {
+  name: string;
+  className: "Grade 10" | "Grade 11" | "Grade 12";
+  stream: string;
+  gender: string;
+  guardian: string;
+  guardianPhone: string;
+};
 
 const iconMap: Record<string, LucideIcon> = {
   GraduationCap,
@@ -114,6 +122,15 @@ function readStoredAuth() {
   } catch {
     localStorage.removeItem("lela-auth");
     return null;
+  }
+}
+
+function readOfflineAdmissions(): RecordRow[] {
+  try {
+    const records = JSON.parse(localStorage.getItem("lela-offline-admissions") ?? "[]");
+    return Array.isArray(records) ? records as RecordRow[] : [];
+  } catch {
+    return [];
   }
 }
 
@@ -197,7 +214,8 @@ export default function App() {
 
     setLoading(true);
     if (token.startsWith("offline-")) {
-      setRecords(fallbackRecords[activeModule] ?? []);
+      const fallback = fallbackRecords[activeModule] ?? [];
+      setRecords(activeModule === "students" ? [...readOfflineAdmissions(), ...fallback] : fallback);
       setLoading(false);
       return;
     }
@@ -274,6 +292,36 @@ export default function App() {
       setNotice("Report export needs the API server");
       return false;
     }
+  }
+
+  async function handleStudentAdmission(admission: StudentAdmission): Promise<RecordRow> {
+    if (token.startsWith("offline-")) {
+      const storedAdmissions = readOfflineAdmissions();
+      const sequence = storedAdmissions.length + fallbackRecords.students.length + 1;
+      const student: RecordRow = {
+        id: `offline-student-${Date.now()}`,
+        admissionNumber: `LELA/2026/${String(sequence).padStart(3, "0")}`,
+        studentId: `LS-2026-${String(sequence).padStart(4, "0")}`,
+        ...admission,
+        status: "Active",
+        attendanceRate: 100,
+        averageScore: 0,
+        feeBalance: 0
+      };
+      const updatedAdmissions = [student, ...storedAdmissions];
+      localStorage.setItem("lela-offline-admissions", JSON.stringify(updatedAdmissions));
+      setRecords((current) => [student, ...current]);
+      setNotice("Student admitted in offline demo mode");
+      return student;
+    }
+
+    const student = await apiRequest<RecordRow>("/api/students", token, {
+      method: "POST",
+      body: JSON.stringify(admission)
+    });
+    setRecords((current) => [student, ...current]);
+    setNotice(`${String(student.name)} admitted successfully`);
+    return student;
   }
 
   if (!user || !token) {
@@ -355,6 +403,8 @@ export default function App() {
               loading={loading}
               onQuery={setQuery}
               onExport={handleExport}
+              canAdmitStudents={activeModule === "students" && ["ADMIN", "PRINCIPAL", "TEACHER"].includes(user.role)}
+              onAdmitStudent={handleStudentAdmission}
             />
           )}
         </main>
@@ -484,7 +534,9 @@ function ModuleView({
   query,
   loading,
   onQuery,
-  onExport
+  onExport,
+  canAdmitStudents,
+  onAdmitStudent
 }: {
   module?: ModuleItem;
   records: RecordRow[];
@@ -492,9 +544,12 @@ function ModuleView({
   loading: boolean;
   onQuery: (query: string) => void;
   onExport: (format: "pdf" | "excel") => Promise<boolean>;
+  canAdmitStudents: boolean;
+  onAdmitStudent: (admission: StudentAdmission) => Promise<RecordRow>;
 }) {
   const [selectedRecord, setSelectedRecord] = useState<RecordRow | null>(null);
   const [exportStatus, setExportStatus] = useState("Ready");
+  const [admissionOpen, setAdmissionOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedRecord) return;
@@ -541,6 +596,11 @@ function ModuleView({
           <Download size={17} />
           PDF
         </button>
+        {canAdmitStudents ? (
+          <button className="primary-button admission-button" type="button" onClick={() => setAdmissionOpen(true)}>
+            Admit Student
+          </button>
+        ) : null}
       </section>
 
       <section className="record-summary">
@@ -617,6 +677,73 @@ function ModuleView({
           </section>
         </div>
       ) : null}
+      {admissionOpen ? (
+        <StudentAdmissionModal onClose={() => setAdmissionOpen(false)} onSubmit={onAdmitStudent} />
+      ) : null}
+    </div>
+  );
+}
+
+function StudentAdmissionModal({
+  onClose,
+  onSubmit
+}: {
+  onClose: () => void;
+  onSubmit: (admission: StudentAdmission) => Promise<RecordRow>;
+}) {
+  const [name, setName] = useState("");
+  const [className, setClassName] = useState<StudentAdmission["className"]>("Grade 10");
+  const [stream, setStream] = useState("");
+  const [gender, setGender] = useState("Female");
+  const [guardian, setGuardian] = useState("");
+  const [guardianPhone, setGuardianPhone] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await onSubmit({ name: name.trim(), className, stream: stream.trim(), gender, guardian: guardian.trim(), guardianPhone: guardianPhone.trim() });
+      onClose();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Could not admit student");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !submitting) onClose();
+    }}>
+      <form className="modal admission-modal" role="dialog" aria-modal="true" aria-labelledby="admission-title" onSubmit={submit}>
+        <header className="modal-header">
+          <div>
+            <p className="eyebrow">Student records</p>
+            <h2 id="admission-title">Admit a student</h2>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} disabled={submitting} aria-label="Close admission form">
+            <X size={18} />
+          </button>
+        </header>
+        <div className="admission-fields">
+          <label>Student name<input required autoFocus value={name} onChange={(event) => setName(event.target.value)} /></label>
+          <label>Grade<select value={className} onChange={(event) => setClassName(event.target.value as StudentAdmission["className"])}>
+            <option>Grade 10</option><option>Grade 11</option><option>Grade 12</option>
+          </select></label>
+          <label>Stream<input required value={stream} onChange={(event) => setStream(event.target.value)} placeholder="e.g. Green" /></label>
+          <label>Gender<select value={gender} onChange={(event) => setGender(event.target.value)}><option>Female</option><option>Male</option></select></label>
+          <label>Guardian name<input value={guardian} onChange={(event) => setGuardian(event.target.value)} /></label>
+          <label>Guardian phone<input type="tel" value={guardianPhone} onChange={(event) => setGuardianPhone(event.target.value)} /></label>
+        </div>
+        {error ? <div className="form-error">{error}</div> : null}
+        <footer className="modal-actions">
+          <button className="secondary-button" type="button" onClick={onClose} disabled={submitting}>Cancel</button>
+          <button className="primary-button" type="submit" disabled={submitting}>{submitting ? "Saving..." : "Complete admission"}</button>
+        </footer>
+      </form>
     </div>
   );
 }

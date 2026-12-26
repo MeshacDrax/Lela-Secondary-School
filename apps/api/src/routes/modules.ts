@@ -252,7 +252,7 @@ router.get("/:module", requireAuth, (req, res, next) => {
   }
 });
 
-router.post("/students", requireAuth, authorize(leadership), (req, res) => {
+router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (req, res) => {
   if (
     typeof req.body?.name !== "string" ||
     !req.body.name.trim() ||
@@ -266,12 +266,19 @@ router.post("/students", requireAuth, authorize(leadership), (req, res) => {
     id,
     admissionNumber: req.body.admissionNumber ?? `LELA/2026/${students.length + 1}`,
     studentId: req.body.studentId ?? `LS-2026-${String(students.length + 1).padStart(4, "0")}`,
+    name: req.body.name.trim(),
+    className: req.body.className,
+    stream: req.body.stream ?? "",
+    gender: req.body.gender ?? "",
+    guardian: req.body.guardian ?? "",
+    guardianPhone: req.body.guardianPhone ?? "",
+    medicalInfo: req.body.medicalInfo ?? "",
+    academicHistory: req.body.academicHistory ?? "",
     status: "Active",
     attendanceRate: 100,
     averageScore: 0,
     feeBalance: 0,
     disciplinePoints: 100,
-    ...req.body
   };
 
   students.push(student);
