@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { nanoid } from "nanoid";
 import { Router } from "express";
 import { z } from "zod";
 import type { AuthUser } from "@lela/shared";
@@ -26,6 +27,37 @@ function toAuthUser(user: (typeof users)[number]): AuthUser {
     role: user.role,
     avatarInitials: user.avatarInitials
   };
+}
+
+export function registerTeacherAccount(name: string, email: string, password: string): AuthUser | null {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (users.some((user) => user.email.toLowerCase() === normalizedEmail)) return null;
+
+  const user = {
+    id: `usr-${nanoid(8)}`,
+    name: name.trim(),
+    email: normalizedEmail,
+    role: "TEACHER" as const,
+    password,
+    avatarInitials: name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("")
+  };
+  const account = { ...user, passwordHash: bcrypt.hashSync(password, 10) };
+  users.push(account);
+  demoUsers.push(user);
+  return toAuthUser(account);
+}
+
+export function updateTeacherAccountName(userId: string | undefined, name: string) {
+  if (!userId) return;
+  const user = users.find((candidate) => candidate.id === userId);
+  if (!user) return;
+  user.name = name.trim();
+  user.avatarInitials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+  const demoUser = demoUsers.find((candidate) => candidate.id === userId);
+  if (demoUser) {
+    demoUser.name = user.name;
+    demoUser.avatarInitials = user.avatarInitials;
+  }
 }
 
 router.post("/login", async (req, res, next) => {

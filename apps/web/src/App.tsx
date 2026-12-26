@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AuthUser } from "@lela/shared";
+import type { AuthUser, Role } from "@lela/shared";
 import {
   BedDouble,
   Bell,
@@ -43,6 +43,8 @@ type DashboardData = typeof fallbackDashboard & {
 
 type RecordRow = Record<string, unknown>;
 type Theme = "light" | "dark";
+type WorkflowKind = "teacher" | "attendance" | "academics" | "payment";
+type WorkflowValues = Record<string, string>;
 type StudentAdmission = {
   name: string;
   className: "Grade 10" | "Grade 11" | "Grade 12";
@@ -126,12 +128,45 @@ function readStoredAuth() {
 }
 
 function readOfflineAdmissions(): RecordRow[] {
+  return readOfflineRecords("students");
+}
+
+function readOfflineRecords(key: string): RecordRow[] {
   try {
-    const records = JSON.parse(localStorage.getItem("lela-offline-admissions") ?? "[]");
+    const storageKey = key === "students" ? "lela-offline-admissions" : `lela-offline-${key}`;
+    const records = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
     return Array.isArray(records) ? records as RecordRow[] : [];
   } catch {
     return [];
   }
+}
+
+type OfflineTeacherAccount = { id: string; email: string; name: string; salt: string; passwordHash: string };
+
+function readOfflineTeacherAccounts(): OfflineTeacherAccount[] {
+  try {
+    const accounts = JSON.parse(localStorage.getItem("lela-offline-teacher-accounts") ?? "[]");
+    return Array.isArray(accounts) ? accounts as OfflineTeacherAccount[] : [];
+  } catch {
+    return [];
+  }
+}
+
+function bytesToHex(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function deriveOfflinePassword(password: string, salt: Uint8Array) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new Uint8Array(salt).buffer, iterations: 150_000, hash: "SHA-256" }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+
+async function verifyOfflineTeacher(email: string, password: string) {
+  const account = readOfflineTeacherAccounts().find((item) => item.email.toLowerCase() === email.toLowerCase());
+  if (!account) return null;
+  const salt = Uint8Array.from(account.salt.match(/.{2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
+  return await deriveOfflinePassword(password, salt) === account.passwordHash ? account : null;
 }
 
 function formatCell(key: string, value: unknown) {
@@ -191,6 +226,8 @@ export default function App() {
   const [dashboard, setDashboard] = useState<DashboardData>(fallbackDashboard);
   const [activeModule, setActiveModule] = useState("dashboard");
   const [records, setRecords] = useState<RecordRow[]>([]);
+  const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>(fallbackRecords.students);
+  const [paymentHistory, setPaymentHistory] = useState<RecordRow[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("System ready");
@@ -215,7 +252,10 @@ export default function App() {
     setLoading(true);
     if (token.startsWith("offline-")) {
       const fallback = fallbackRecords[activeModule] ?? [];
-      setRecords(activeModule === "students" ? [...readOfflineAdmissions(), ...fallback] : fallback);
+      const storedRecords = readOfflineRecords(activeModule);
+      setRecords(activeModule === "students"
+        ? [...readOfflineAdmissions(), ...fallback]
+        : storedRecords.length ? storedRecords : fallback);
       setLoading(false);
       return;
     }
@@ -225,6 +265,24 @@ export default function App() {
       .catch(() => setRecords(fallbackRecords[activeModule] ?? []))
       .finally(() => setLoading(false));
   }, [activeModule, query, token]);
+
+  useEffect(() => {
+    if (!token || !user || !["ADMIN", "PRINCIPAL", "TEACHER", "ACCOUNTANT"].includes(user.role)) return;
+    if (token.startsWith("offline-")) {
+      setStudentDirectory([...readOfflineRecords("students"), ...fallbackRecords.students]);
+      return;
+    }
+    apiRequest<RecordRow[]>("/api/students", token).then(setStudentDirectory).catch(() => setStudentDirectory(fallbackRecords.students));
+  }, [token, user]);
+
+  useEffect(() => {
+    if (activeModule !== "finance" || !token || !user || !["ADMIN", "PRINCIPAL", "ACCOUNTANT"].includes(user.role)) return;
+    if (token.startsWith("offline-")) {
+      setPaymentHistory(readOfflineRecords("payments"));
+      return;
+    }
+    apiRequest<RecordRow[]>("/api/finance/payments", token).then(setPaymentHistory).catch(() => setPaymentHistory([]));
+  }, [activeModule, token, user]);
 
   useEffect(() => {
     if (!token || token.startsWith("offline-")) {
@@ -264,6 +322,27 @@ export default function App() {
         setUser(session.user);
         setActiveModule("dashboard");
         setNotice("Demo mode active");
+        return;
+      }
+
+      try {
+        const offlineTeacher = await verifyOfflineTeacher(email, password);
+        if (offlineTeacher) {
+          const avatarInitials = offlineTeacher.name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+          const session = {
+            token: `offline-teacher-${offlineTeacher.id}`,
+            user: { id: offlineTeacher.id, name: offlineTeacher.name, email: offlineTeacher.email, role: "TEACHER" as const, avatarInitials }
+          };
+          localStorage.setItem("lela-auth", JSON.stringify(session));
+          setDashboard(fallbackDashboard);
+          setToken(session.token);
+          setUser(session.user);
+          setActiveModule("dashboard");
+          setNotice("Offline teacher demo mode active");
+          return;
+        }
+      } catch {
+        setLoginError("Could not verify this offline teacher account in this browser");
         return;
       }
 
@@ -310,7 +389,13 @@ export default function App() {
       };
       const updatedAdmissions = [student, ...storedAdmissions];
       localStorage.setItem("lela-offline-admissions", JSON.stringify(updatedAdmissions));
+      const financeAccounts = readOfflineRecords("finance");
+      localStorage.setItem("lela-offline-finance", JSON.stringify([
+        { id: `offline-fin-${Date.now()}`, studentId: student.id, student: student.name, billed: 0, paid: 0, balance: 0, lastReceipt: "—" },
+        ...(financeAccounts.length ? financeAccounts : fallbackRecords.finance)
+      ]));
       setRecords((current) => [student, ...current]);
+      setStudentDirectory((current) => [student, ...current]);
       setNotice("Student admitted in offline demo mode");
       return student;
     }
@@ -320,8 +405,89 @@ export default function App() {
       body: JSON.stringify(admission)
     });
     setRecords((current) => [student, ...current]);
+    setStudentDirectory((current) => [student, ...current]);
     setNotice(`${String(student.name)} admitted successfully`);
     return student;
+  }
+
+  async function handleWorkflow(kind: WorkflowKind, values: WorkflowValues, existing?: RecordRow): Promise<RecordRow> {
+    const paths: Record<WorkflowKind, string> = {
+      teacher: "/api/teachers",
+      attendance: "/api/attendance",
+      academics: "/api/academics",
+      payment: "/api/finance/payments"
+    };
+    if (token.startsWith("offline-")) {
+      if (kind === "teacher" && !existing) {
+        const email = values.email.trim().toLowerCase();
+        if (fallbackUsers[email] || readOfflineTeacherAccounts().some((account) => account.email.toLowerCase() === email)) {
+          throw new Error("A teacher account with this email already exists in offline mode");
+        }
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const account: OfflineTeacherAccount = {
+          id: `offline-teacher-${Date.now()}`,
+          email,
+          name: values.name.trim(),
+          salt: bytesToHex(salt),
+          passwordHash: await deriveOfflinePassword(values.password, salt)
+        };
+        localStorage.setItem("lela-offline-teacher-accounts", JSON.stringify([...readOfflineTeacherAccounts(), account]));
+      }
+      const key = kind === "payment" ? "payments" : activeModule;
+      const storedRecords = kind === "payment" ? readOfflineRecords("payments") : readOfflineRecords(activeModule);
+      const current = storedRecords.length ? storedRecords : kind === "payment" ? [] : records;
+      const student = studentDirectory.find((item) => item.id === values.studentId);
+      const profileValues = { ...values };
+      delete profileValues.password;
+      const record: RecordRow = {
+        ...existing,
+        ...profileValues,
+        id: String(existing?.id ?? `offline-${kind}-${Date.now()}`),
+        ...(student ? { student: student.name, className: student.className } : {}),
+        ...(kind === "teacher" ? {
+          staffNumber: existing?.staffNumber ?? `LSS/T/${String(current.length + 1).padStart(3, "0")}`,
+          subjects: values.subjects.split(",").map((item) => item.trim()).filter(Boolean),
+          classes: values.classes.split(",").map((item) => item.trim()).filter(Boolean),
+          attendanceRate: existing?.attendanceRate ?? 100,
+          leaveDays: existing?.leaveDays ?? 0,
+          payrollStatus: existing?.payrollStatus ?? "Pending",
+          performanceScore: existing?.performanceScore ?? 0
+        } : {}),
+        ...(kind === "academics" ? { item: values.assessment, score: Number(values.score), status: "Submitted" } : {}),
+        ...(kind === "payment" ? { amount: Number(values.amount), paidAt: new Date().toISOString(), status: "Submitted", recordedBy: user?.name } : {}),
+        ...(kind === "attendance" ? { status: values.status, recordedBy: user?.name } : {})
+      };
+      const updated = existing ? current.map((item) => item.id === existing.id ? record : item) : [record, ...current];
+      localStorage.setItem(`lela-offline-${key}`, JSON.stringify(updated));
+      if (kind === "payment") {
+        setPaymentHistory(updated);
+        const delta = Number(values.amount) - Number(existing?.amount ?? 0);
+        setRecords((currentAccounts) => {
+          const nextAccounts = currentAccounts.map((account) => account.studentId === values.studentId || account.studentId === existing?.studentId
+            ? { ...account, paid: Number(account.paid ?? 0) + delta, balance: Math.max(Number(account.billed ?? 0) - (Number(account.paid ?? 0) + delta), 0), lastReceipt: values.reference }
+            : account);
+          localStorage.setItem("lela-offline-finance", JSON.stringify(nextAccounts));
+          return nextAccounts;
+        });
+      } else setRecords(updated);
+      setNotice(kind === "teacher" && !existing ? "Teacher added with an offline login account" : "Saved in offline demo mode");
+      return record;
+    }
+
+    const path = existing ? `${paths[kind]}/${encodeURIComponent(String(existing.id))}` : paths[kind];
+    const saved = await apiRequest<RecordRow>(path, token, {
+      method: existing ? "PUT" : "POST",
+      body: JSON.stringify(values)
+    });
+    if (kind === "payment") {
+      setPaymentHistory((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
+      const delta = Number(saved.amount) - Number(existing?.amount ?? 0);
+      setRecords((current) => current.map((account) => account.studentId === saved.studentId
+        ? { ...account, paid: Number(account.paid ?? 0) + delta, balance: Math.max(Number(account.billed ?? 0) - (Number(account.paid ?? 0) + delta), 0), lastReceipt: saved.reference }
+        : account));
+    } else setRecords((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
+    setNotice(existing ? "Record updated" : "Record submitted");
+    return saved;
   }
 
   if (!user || !token) {
@@ -405,6 +571,10 @@ export default function App() {
               onExport={handleExport}
               canAdmitStudents={activeModule === "students" && ["ADMIN", "PRINCIPAL", "TEACHER"].includes(user.role)}
               onAdmitStudent={handleStudentAdmission}
+              userRole={user.role}
+              students={studentDirectory}
+              paymentHistory={paymentHistory}
+              onWorkflow={handleWorkflow}
             />
           )}
         </main>
@@ -536,7 +706,11 @@ function ModuleView({
   onQuery,
   onExport,
   canAdmitStudents,
-  onAdmitStudent
+  onAdmitStudent,
+  userRole,
+  students,
+  paymentHistory,
+  onWorkflow
 }: {
   module?: ModuleItem;
   records: RecordRow[];
@@ -546,10 +720,15 @@ function ModuleView({
   onExport: (format: "pdf" | "excel") => Promise<boolean>;
   canAdmitStudents: boolean;
   onAdmitStudent: (admission: StudentAdmission) => Promise<RecordRow>;
+  userRole: Role;
+  students: RecordRow[];
+  paymentHistory: RecordRow[];
+  onWorkflow: (kind: WorkflowKind, values: WorkflowValues, existing?: RecordRow) => Promise<RecordRow>;
 }) {
   const [selectedRecord, setSelectedRecord] = useState<RecordRow | null>(null);
   const [exportStatus, setExportStatus] = useState("Ready");
   const [admissionOpen, setAdmissionOpen] = useState(false);
+  const [workflow, setWorkflow] = useState<{ kind: WorkflowKind; record?: RecordRow } | null>(null);
 
   useEffect(() => {
     if (!selectedRecord) return;
@@ -571,6 +750,18 @@ function ModuleView({
     return Object.keys(first).filter((key) => key !== "id").slice(0, 8);
   }, [records]);
   const Icon = module ? iconMap[module.icon] ?? Boxes : Boxes;
+  const canManageTeachers = userRole === "ADMIN" || userRole === "PRINCIPAL";
+  const canTeach = canManageTeachers || userRole === "TEACHER";
+  const canManagePayments = canManageTeachers || userRole === "ACCOUNTANT";
+  const workflowAction = module?.key === "teachers" && canManageTeachers
+    ? { kind: "teacher" as const, label: "Add Teacher" }
+    : module?.key === "attendance" && canTeach
+      ? { kind: "attendance" as const, label: "Record Attendance" }
+      : module?.key === "academics" && canTeach
+        ? { kind: "academics" as const, label: "Record Academic Result" }
+        : module?.key === "finance" && canManagePayments
+          ? { kind: "payment" as const, label: "Record Payment" }
+          : null;
 
   return (
     <div className="module-workspace">
@@ -599,6 +790,11 @@ function ModuleView({
         {canAdmitStudents ? (
           <button className="primary-button admission-button" type="button" onClick={() => setAdmissionOpen(true)}>
             Admit Student
+          </button>
+        ) : null}
+        {workflowAction ? (
+          <button className="primary-button workflow-button" type="button" onClick={() => setWorkflow({ kind: workflowAction.kind })}>
+            {workflowAction.label}
           </button>
         ) : null}
       </section>
@@ -652,6 +848,32 @@ function ModuleView({
           </div>
         )}
       </section>
+      {module?.key === "finance" && canManagePayments ? (
+        <section className="table-panel payment-history-panel">
+          <div className="table-section-heading">
+            <h3>Payment submissions</h3>
+            <span>{paymentHistory.length} records</span>
+          </div>
+          {paymentHistory.length ? (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Student</th><th>Amount</th><th>Method</th><th>Reference</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>{paymentHistory.map((payment) => (
+                  <tr key={String(payment.id)}>
+                    <td>{String(payment.student ?? "")}</td>
+                    <td>{formatCell("amount", payment.amount)}</td>
+                    <td>{String(payment.method ?? "")}</td>
+                    <td>{String(payment.reference ?? "")}</td>
+                    <td>{String(payment.paidAt ?? "")}</td>
+                    <td>{formatCell("status", payment.status)}</td>
+                    <td><button className="row-action" type="button" onClick={() => setWorkflow({ kind: "payment", record: payment })}>Edit</button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <div className="empty-state compact-empty">No student payments submitted yet</div>}
+        </section>
+      ) : null}
       {selectedRecord ? (
         <div className="modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setSelectedRecord(null);
@@ -674,11 +896,29 @@ function ModuleView({
                 </div>
               ))}
             </dl>
+            {((module?.key === "teachers" && canManageTeachers) || ((module?.key === "attendance" || module?.key === "academics") && canTeach && Boolean(selectedRecord.studentId))) ? (
+              <footer className="modal-actions detail-actions">
+                <button className="primary-button" type="button" onClick={() => {
+                  const kind = module?.key === "teachers" ? "teacher" : module?.key === "attendance" ? "attendance" : "academics";
+                  setSelectedRecord(null);
+                  setWorkflow({ kind, record: selectedRecord });
+                }}>Edit record</button>
+              </footer>
+            ) : null}
           </section>
         </div>
       ) : null}
       {admissionOpen ? (
         <StudentAdmissionModal onClose={() => setAdmissionOpen(false)} onSubmit={onAdmitStudent} />
+      ) : null}
+      {workflow ? (
+        <WorkflowModal
+          kind={workflow.kind}
+          record={workflow.record}
+          students={students}
+          onClose={() => setWorkflow(null)}
+          onSubmit={(values) => onWorkflow(workflow.kind, values, workflow.record)}
+        />
       ) : null}
     </div>
   );
@@ -742,6 +982,136 @@ function StudentAdmissionModal({
         <footer className="modal-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={submitting}>Cancel</button>
           <button className="primary-button" type="submit" disabled={submitting}>{submitting ? "Saving..." : "Complete admission"}</button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+function WorkflowModal({
+  kind,
+  record,
+  students,
+  onClose,
+  onSubmit
+}: {
+  kind: WorkflowKind;
+  record?: RecordRow;
+  students: RecordRow[];
+  onClose: () => void;
+  onSubmit: (values: WorkflowValues) => Promise<RecordRow>;
+}) {
+  const editing = Boolean(record);
+  const linkedStudent = students.find((student) => student.name === record?.student);
+  const [values, setValues] = useState<WorkflowValues>(() => ({
+    name: String(record?.name ?? ""),
+    email: String(record?.email ?? ""),
+    password: "",
+    role: String(record?.role ?? "Class Teacher"),
+    subjects: Array.isArray(record?.subjects) ? record.subjects.join(", ") : "",
+    classes: Array.isArray(record?.classes) ? record.classes.join(", ") : "",
+    studentId: String(record?.studentId ?? linkedStudent?.id ?? ""),
+    date: String(record?.date ?? new Date().toISOString().slice(0, 10)),
+    status: String(record?.status ?? "Present"),
+    remarks: String(record?.remarks ?? ""),
+    subject: String(record?.subject ?? ""),
+    assessment: String(record?.item ?? ""),
+    score: String(record?.score ?? ""),
+    amount: String(record?.amount ?? ""),
+    method: String(record?.method ?? "M-Pesa"),
+    reference: String(record?.reference ?? "")
+  }));
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const titles: Record<WorkflowKind, string> = {
+    teacher: editing ? "Edit teacher assignments" : "Onboard a teacher",
+    attendance: editing ? "Edit attendance" : "Record student attendance",
+    academics: editing ? "Edit academic result" : "Record academic result",
+    payment: editing ? "Edit payment" : "Submit student payment"
+  };
+
+  const fields: Array<{ key: string; label: string; type?: string; required?: boolean; options?: string[]; studentOptions?: boolean }> = kind === "teacher"
+    ? [
+        { key: "name", label: "Teacher name", required: true },
+        ...(!editing ? [{ key: "email", label: "Login email", type: "email", required: true }] : []),
+        ...(!editing ? [{ key: "password", label: "Temporary password", type: "password", required: true }] : []),
+        { key: "role", label: "Staff title", required: true },
+        { key: "subjects", label: "Subjects (comma separated)" },
+        { key: "classes", label: "Grade and stream assignments (comma separated)" }
+      ]
+    : kind === "attendance"
+      ? [
+          ...(!editing ? [{ key: "studentId", label: "Student", required: true, studentOptions: true }] : []),
+          { key: "date", label: "Date", type: "date", required: true },
+          { key: "status", label: "Attendance", options: ["Present", "Absent", "Late", "Excused"], required: true },
+          { key: "remarks", label: "Remarks" }
+        ]
+      : kind === "academics"
+        ? [
+            ...(!editing ? [{ key: "studentId", label: "Student", required: true, studentOptions: true }] : []),
+            { key: "subject", label: "Subject", required: true },
+            { key: "assessment", label: "Assessment", required: true },
+            { key: "score", label: "Score (0–100)", type: "number", required: true },
+            { key: "remarks", label: "Remarks" }
+          ]
+        : [
+            ...(!editing ? [{ key: "studentId", label: "Student", required: true, studentOptions: true }] : []),
+            { key: "amount", label: "Amount (KES)", type: "number", required: true },
+            { key: "method", label: "Payment method", options: ["M-Pesa", "Cash", "Bank transfer", "Cheque"], required: true },
+            { key: "reference", label: "Receipt or transaction reference" }
+          ];
+
+  function updateField(key: string, value: string) {
+    setValues((current) => ({ ...current, [key]: value }));
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await onSubmit(values);
+      onClose();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Could not save this record");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !submitting) onClose();
+    }}>
+      <form className="modal workflow-modal" role="dialog" aria-modal="true" aria-labelledby="workflow-title" onSubmit={submit}>
+        <header className="modal-header">
+          <div><p className="eyebrow">School management</p><h2 id="workflow-title">{titles[kind]}</h2></div>
+          <button className="icon-button" type="button" onClick={onClose} disabled={submitting} aria-label="Close form"><X size={18} /></button>
+        </header>
+        <div className="workflow-fields">
+          {fields.map((field) => (
+            <label key={field.key}>
+              {field.label}
+              {field.studentOptions ? (
+                <select required value={values[field.key] ?? ""} onChange={(event) => updateField(field.key, event.target.value)}>
+                  <option value="">Choose a student</option>
+                  {students.filter((student) => student.status !== "Alumni").map((student) => <option key={String(student.id)} value={String(student.id)}>{String(student.name)} · {String(student.className ?? "")}</option>)}
+                </select>
+              ) : field.options ? (
+                <select required={field.required} value={values[field.key] ?? ""} onChange={(event) => updateField(field.key, event.target.value)}>
+                  {field.options.map((option) => <option key={option}>{option}</option>)}
+                </select>
+              ) : (
+                <input required={field.required} minLength={field.key === "password" ? 8 : undefined} type={field.type ?? "text"} min={field.key === "amount" ? "0.01" : field.key === "score" ? "0" : undefined} max={field.key === "score" ? "100" : undefined} step={field.key === "amount" || field.key === "score" ? "0.01" : undefined} value={values[field.key] ?? ""} onChange={(event) => updateField(field.key, event.target.value)} />
+              )}
+            </label>
+          ))}
+        </div>
+        {error ? <div className="form-error">{error}</div> : null}
+        <footer className="modal-actions">
+          <button className="secondary-button" type="button" disabled={submitting} onClick={onClose}>Cancel</button>
+          <button className="primary-button" type="submit" disabled={submitting}>{submitting ? "Saving..." : editing ? "Save changes" : "Submit"}</button>
         </footer>
       </form>
     </div>

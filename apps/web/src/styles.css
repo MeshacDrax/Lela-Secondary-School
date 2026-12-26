@@ -1285,8 +1285,77 @@ tr:last-child td {
   white-space: nowrap;
 }
 
+.workflow-button {
+  padding: 0 15px;
+  white-space: nowrap;
+}
+
+.workflow-modal {
+  width: min(760px, 100%);
+}
+
+.workflow-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.workflow-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.workflow-fields input,
+.workflow-fields select {
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.payment-history-panel {
+  padding: 16px;
+}
+
+.table-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.table-section-heading h3 {
+  margin: 0;
+}
+
+.table-section-heading span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.compact-empty {
+  padding: 25px;
+}
+
+.detail-actions {
+  margin-top: 18px;
+}
+
 @media (max-width: 560px) {
   .admission-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-fields {
     grid-template-columns: 1fr;
   }
 }

@@ -82,7 +82,7 @@ export const fallbackRecords: Record<string, Array<Record<string, unknown>>> = {
     }
   ],
   finance: [
-    { id: "fin-001", student: "Amani Were", billed: 52000, paid: 39200, balance: 12800, lastReceipt: "RCT-2026-2881" },
-    { id: "fin-002", student: "Neema Akinyi", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910" }
+    { id: "fin-001", studentId: "std-1001", student: "Amani Were", billed: 52000, paid: 39200, balance: 12800, lastReceipt: "RCT-2026-2881" },
+    { id: "fin-002", studentId: "std-1002", student: "Neema Akinyi", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910" }
   ]
 };

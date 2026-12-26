@@ -305,8 +305,10 @@ export const students = [
 export const teachers = [
   {
     id: "tch-001",
+    userId: "usr-teacher",
     staffNumber: "LSS/T/001",
     name: "Mary Wanjiku",
+    email: "teacher@lela.sch.ke",
     role: "Senior Teacher",
     subjects: ["Mathematics", "Physics"],
     classes: ["Grade 12 Green", "Grade 11 Gold"],
@@ -360,10 +362,12 @@ export const timetable = [
 ];
 
 export const finance = [
-  { id: "fin-001", student: "Amani Were", term: "Term 2", billed: 52000, paid: 39200, balance: 12800, lastReceipt: "RCT-2026-2881", mpesaReady: true },
-  { id: "fin-002", student: "Neema Akinyi", term: "Term 2", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910", mpesaReady: true },
-  { id: "fin-003", student: "Brian Mutiso", term: "Term 2", billed: 52000, paid: 28400, balance: 23600, lastReceipt: "RCT-2026-2733", mpesaReady: true }
+  { id: "fin-001", studentId: "std-1001", student: "Amani Were", term: "Term 2", billed: 52000, paid: 39200, balance: 12800, lastReceipt: "RCT-2026-2881", mpesaReady: true },
+  { id: "fin-002", studentId: "std-1002", student: "Neema Akinyi", term: "Term 2", billed: 52000, paid: 52000, balance: 0, lastReceipt: "RCT-2026-2910", mpesaReady: true },
+  { id: "fin-003", studentId: "std-1003", student: "Brian Mutiso", term: "Term 2", billed: 52000, paid: 28400, balance: 23600, lastReceipt: "RCT-2026-2733", mpesaReady: true }
 ];
+
+export const paymentTransactions: Array<Record<string, unknown>> = [];
 
 export const expenses = [
   { id: "exp-001", category: "Laboratory", description: "Physics practical materials", amount: 84000, status: "Approved" },

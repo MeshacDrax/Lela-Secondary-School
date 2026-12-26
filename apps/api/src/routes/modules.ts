@@ -9,17 +9,27 @@ import {
   moduleData,
   moduleDefinitions,
   notifications,
+  paymentTransactions,
   schoolProfile,
   students,
+  teachers,
   type DemoModuleKey
 } from "../data/demoData";
+import { registerTeacherAccount, updateTeacherAccountName } from "./auth";
 import { authorize, requireAuth, verifyToken } from "../middleware/auth";
 import { ApiError } from "../middleware/error";
 
 const router = Router();
 
 const leadership: Role[] = ["ADMIN", "PRINCIPAL"];
-const staff: Role[] = ["ADMIN", "PRINCIPAL", "TEACHER", "ACCOUNTANT", "LIBRARIAN"];
+const teachingStaff: Role[] = ["ADMIN", "PRINCIPAL", "TEACHER"];
+const financeStaff: Role[] = ["ADMIN", "PRINCIPAL", "ACCOUNTANT"];
+
+function textList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && Boolean(item.trim())).map((item) => item.trim());
+  if (typeof value === "string") return value.split(",").map((item) => item.trim()).filter(Boolean);
+  return [];
+}
 
 function canAccess(role: Role, moduleKey: DemoModuleKey) {
   const module = moduleDefinitions.find((item) => item.key === moduleKey);
@@ -252,6 +262,53 @@ router.get("/:module", requireAuth, (req, res, next) => {
   }
 });
 
+router.post("/teachers", requireAuth, authorize(leadership), (req, res) => {
+  const { name, email, password } = req.body ?? {};
+  const roleTitle = req.body?.roleTitle ?? req.body?.role;
+  if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !/^\S+@\S+\.\S+$/.test(email) || typeof password !== "string" || password.length < 8 || typeof roleTitle !== "string" || !roleTitle.trim()) {
+    throw new ApiError(400, "Name, valid email, a password of at least 8 characters, and staff title are required");
+  }
+
+  const account = registerTeacherAccount(name, email, password);
+  if (!account) throw new ApiError(409, "A user with this email already exists");
+
+  const teacher = {
+    id: `tch-${nanoid(8)}`,
+    userId: account.id,
+    staffNumber: `LSS/T/${String(teachers.length + 1).padStart(3, "0")}`,
+    name: name.trim(),
+    email: account.email,
+    role: roleTitle.trim(),
+    subjects: textList(req.body.subjects),
+    classes: textList(req.body.classes),
+    attendanceRate: 100,
+    leaveDays: 0,
+    payrollStatus: "Pending",
+    performanceScore: 0
+  };
+
+  teachers.push(teacher);
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Onboarded teacher ${teacher.name}`, module: "Teachers", timestamp: new Date().toISOString(), severity: "Info" });
+  res.status(201).json({ data: teacher });
+});
+
+router.put("/teachers/:id", requireAuth, authorize(leadership), (req, res) => {
+  const teacher = teachers.find((record) => record.id === req.params.id);
+  if (!teacher) throw new ApiError(404, "Teacher not found");
+  const { name, role, subjects, classes } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim() || typeof role !== "string" || !role.trim()) {
+    throw new ApiError(400, "Teacher name and staff title are required");
+  }
+
+  teacher.name = name.trim();
+  updateTeacherAccountName("userId" in teacher && typeof teacher.userId === "string" ? teacher.userId : undefined, teacher.name);
+  teacher.role = role.trim();
+  teacher.subjects = textList(subjects);
+  teacher.classes = textList(classes);
+  auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Updated teacher role or assignments for ${teacher.name}`, module: "Teachers", timestamp: new Date().toISOString(), severity: "Info" });
+  res.json({ data: teacher });
+});
+
 router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (req, res) => {
   if (
     typeof req.body?.name !== "string" ||
@@ -282,6 +339,17 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (re
   };
 
   students.push(student);
+  finance.push({
+    id: `fin-${nanoid(8)}`,
+    studentId: student.id,
+    student: student.name,
+    term: schoolProfile.currentTerm,
+    billed: 0,
+    paid: 0,
+    balance: 0,
+    lastReceipt: "—",
+    mpesaReady: true
+  });
   auditLogs.unshift({
     id: `log-${nanoid(8)}`,
     actor: req.user!.name,
@@ -294,16 +362,123 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (re
   res.status(201).json({ data: student });
 });
 
-router.post("/attendance", requireAuth, authorize(staff), (req, res) => {
-  const summary = {
+router.post("/attendance", requireAuth, authorize(teachingStaff), (req, res) => {
+  const { studentId, status, date, remarks } = req.body ?? {};
+  const student = students.find((record) => record.id === studentId);
+  if (!student || !["Present", "Absent", "Late", "Excused"].includes(status) || typeof date !== "string") {
+    throw new ApiError(400, "A valid student, date, and attendance status are required");
+  }
+  const record = {
     id: `att-${nanoid(8)}`,
-    date: new Date().toISOString().slice(0, 10),
-    qrEnabled: Boolean(req.body.qrEnabled),
-    ...req.body
+    date,
+    studentId: student.id,
+    student: student.name,
+    className: student.className,
+    group: `${student.className} ${student.stream}`.trim(),
+    status,
+    remarks: typeof remarks === "string" ? remarks.trim() : "",
+    recordedBy: req.user!.name
   };
+  (moduleData.attendance as unknown[]).unshift(record);
+  res.status(201).json({ data: record });
+});
 
-  (moduleData.attendance as unknown[]).push(summary);
-  res.status(201).json({ data: summary });
+router.put("/attendance/:id", requireAuth, authorize(teachingStaff), (req, res) => {
+  const record = (moduleData.attendance as Array<Record<string, unknown>>).find((item) => item.id === req.params.id);
+  const { status, date, remarks } = req.body ?? {};
+  if (!record) throw new ApiError(404, "Attendance record not found");
+  if (!(["Present", "Absent", "Late", "Excused"].includes(status)) || typeof date !== "string") {
+    throw new ApiError(400, "A valid date and attendance status are required");
+  }
+  Object.assign(record, { status, date, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
+  res.json({ data: record });
+});
+
+router.post("/academics", requireAuth, authorize(teachingStaff), (req, res) => {
+  const { studentId, subject, assessment, score, remarks } = req.body ?? {};
+  const student = students.find((record) => record.id === studentId);
+  const numericScore = Number(score);
+  if (!student || typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
+    throw new ApiError(400, "Student, subject, assessment, and a score between 0 and 100 are required");
+  }
+  const record = {
+    id: `aca-${nanoid(8)}`,
+    studentId: student.id,
+    student: student.name,
+    className: student.className,
+    subject: subject.trim(),
+    item: assessment.trim(),
+    score: numericScore,
+    remarks: typeof remarks === "string" ? remarks.trim() : "",
+    status: "Submitted",
+    recordedBy: req.user!.name
+  };
+  (moduleData.academics as unknown[]).unshift(record);
+  res.status(201).json({ data: record });
+});
+
+router.put("/academics/:id", requireAuth, authorize(teachingStaff), (req, res) => {
+  const record = (moduleData.academics as Array<Record<string, unknown>>).find((item) => item.id === req.params.id);
+  const { subject, assessment, score, remarks } = req.body ?? {};
+  const numericScore = Number(score);
+  if (!record) throw new ApiError(404, "Academic record not found");
+  if (typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
+    throw new ApiError(400, "Subject, assessment, and a score between 0 and 100 are required");
+  }
+  Object.assign(record, { subject: subject.trim(), item: assessment.trim(), score: numericScore, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
+  res.json({ data: record });
+});
+
+router.get("/finance/payments", requireAuth, authorize(financeStaff), (_req, res) => {
+  res.json({ data: paymentTransactions });
+});
+
+router.post("/finance/payments", requireAuth, authorize(financeStaff), (req, res) => {
+  const { studentId, amount, method, reference } = req.body ?? {};
+  const student = students.find((record) => record.id === studentId);
+  const account = finance.find((record) => record.studentId === studentId);
+  const numericAmount = Number(amount);
+  if (!student || !account || !Number.isFinite(numericAmount) || numericAmount <= 0 || typeof method !== "string" || !method.trim()) {
+    throw new ApiError(400, "Student, positive payment amount, and payment method are required");
+  }
+  const payment = {
+    id: `pay-${nanoid(8)}`,
+    studentId: student.id,
+    student: student.name,
+    amount: numericAmount,
+    method: method.trim(),
+    reference: typeof reference === "string" && reference.trim() ? reference.trim() : `RCT-${Date.now()}`,
+    paidAt: new Date().toISOString(),
+    status: "Submitted",
+    recordedBy: req.user!.name
+  };
+  paymentTransactions.unshift(payment);
+  account.paid += numericAmount;
+  account.balance = Math.max(account.billed - account.paid, 0);
+  account.lastReceipt = payment.reference;
+  student.feeBalance = account.balance;
+  res.status(201).json({ data: payment });
+});
+
+router.put("/finance/payments/:id", requireAuth, authorize(financeStaff), (req, res) => {
+  const payment = paymentTransactions.find((record) => record.id === req.params.id);
+  const { amount, method, reference } = req.body ?? {};
+  const numericAmount = Number(amount);
+  if (!payment) throw new ApiError(404, "Payment record not found");
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0 || typeof method !== "string" || !method.trim()) {
+    throw new ApiError(400, "Positive payment amount and payment method are required");
+  }
+  const account = finance.find((record) => record.studentId === payment.studentId);
+  const student = students.find((record) => record.id === payment.studentId);
+  if (!account || !student) throw new ApiError(404, "Student finance account not found");
+  const previousAmount = Number(payment.amount);
+  const nextReference = typeof reference === "string" && reference.trim() ? reference.trim() : String(payment.reference);
+  Object.assign(payment, { amount: numericAmount, method: method.trim(), reference: nextReference, updatedBy: req.user!.name });
+  account.paid += numericAmount - previousAmount;
+  account.balance = Math.max(account.billed - account.paid, 0);
+  account.lastReceipt = nextReference;
+  student.feeBalance = account.balance;
+  res.json({ data: payment });
 });
 
 router.get("/finance/summary/balances", requireAuth, authorize(["ADMIN", "PRINCIPAL", "ACCOUNTANT"]), (_req, res) => {
