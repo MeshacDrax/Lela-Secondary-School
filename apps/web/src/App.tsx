@@ -583,7 +583,7 @@ export default function App() {
               setActiveModule("dashboard");
             }}
           >
-            Dashboard
+            Home
           </button>
           {dashboard.modules.map((module) => {
             const Icon = iconMap[module.icon] ?? Boxes;
@@ -604,7 +604,7 @@ export default function App() {
         <div className="topbar">
           <div className="page-heading">
             <p className="eyebrow">Lela Secondary School</p>
-            <h1>{activeModule === "dashboard" ? "Command Dashboard" : selectedModule?.label}</h1>
+            <h1>{activeModule === "dashboard" ? "Home" : selectedModule?.label}</h1>
           </div>
           <div className="topbar-actions">
             <div className="notice-pill">
