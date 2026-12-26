@@ -12,6 +12,9 @@ export type Role = (typeof roles)[number];
 
 export type ThemeMode = "light" | "dark";
 
+export const secondaryGrades = ["Grade 10", "Grade 11", "Grade 12"] as const;
+export type SecondaryGrade = (typeof secondaryGrades)[number];
+
 export interface AuthUser {
   id: string;
   name: string;
@@ -25,7 +28,7 @@ export interface StudentProfile {
   admissionNumber: string;
   studentId: string;
   name: string;
-  className: string;
+  className: SecondaryGrade | "Alumni";
   stream: string;
   gender: "Female" | "Male";
   guardian: string;

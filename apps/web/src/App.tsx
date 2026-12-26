@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  X,
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -65,6 +66,7 @@ const demoAccounts = [
   ["Admin", "admin@lela.sch.ke", "Admin@123"],
   ["Principal", "principal@lela.sch.ke", "Principal@123"],
   ["Teacher", "teacher@lela.sch.ke", "Teacher@123"],
+  ["Student", "student@lela.sch.ke", "Student@123"],
   ["Parent", "parent@lela.sch.ke", "Parent@123"],
   ["Accountant", "accounts@lela.sch.ke", "Accounts@123"],
   ["Librarian", "librarian@lela.sch.ke", "Library@123"]
@@ -259,16 +261,18 @@ export default function App() {
     setActiveModule("dashboard");
   }
 
-  async function handleExport(format: "pdf" | "excel") {
+  async function handleExport(format: "pdf" | "excel"): Promise<boolean> {
     if (activeModule === "dashboard") {
-      return;
+      return false;
     }
 
     try {
       await downloadReport(activeModule, token, format, query);
       setNotice(`${format === "pdf" ? "PDF" : "Excel"} report downloaded`);
+      return true;
     } catch {
       setNotice("Report export needs the API server");
+      return false;
     }
   }
 
@@ -487,8 +491,26 @@ function ModuleView({
   query: string;
   loading: boolean;
   onQuery: (query: string) => void;
-  onExport: (format: "pdf" | "excel") => void;
+  onExport: (format: "pdf" | "excel") => Promise<boolean>;
 }) {
+  const [selectedRecord, setSelectedRecord] = useState<RecordRow | null>(null);
+  const [exportStatus, setExportStatus] = useState("Ready");
+
+  useEffect(() => {
+    if (!selectedRecord) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedRecord(null);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [selectedRecord]);
+
+  async function exportRecords(format: "pdf" | "excel") {
+    setExportStatus("Preparing...");
+    const downloaded = await onExport(format);
+    setExportStatus(downloaded ? "Downloaded" : "Unavailable");
+  }
+
   const columns = useMemo(() => {
     const first = records[0] ?? {};
     return Object.keys(first).filter((key) => key !== "id").slice(0, 8);
@@ -511,11 +533,11 @@ function ModuleView({
           <Search size={18} />
           <input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search records" />
         </div>
-        <button className="secondary-button" onClick={() => onExport("excel")}>
+        <button className="secondary-button" type="button" onClick={() => void exportRecords("excel")}>
           <FileSpreadsheet size={17} />
           Excel
         </button>
-        <button className="secondary-button" onClick={() => onExport("pdf")}>
+        <button className="secondary-button" type="button" onClick={() => void exportRecords("pdf")}>
           <Download size={17} />
           PDF
         </button>
@@ -532,7 +554,7 @@ function ModuleView({
         </article>
         <article>
           <span>Export Status</span>
-          <strong>Ready</strong>
+          <strong>{exportStatus}</strong>
         </article>
       </section>
 
@@ -559,7 +581,9 @@ function ModuleView({
                       <td key={column}>{formatCell(column, record[column])}</td>
                     ))}
                     <td>
-                      <button className="row-action">Open</button>
+                      <button className="row-action" type="button" onClick={() => setSelectedRecord(record)}>
+                        Open
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -568,6 +592,31 @@ function ModuleView({
           </div>
         )}
       </section>
+      {selectedRecord ? (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSelectedRecord(null);
+        }}>
+          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="record-detail-title">
+            <header className="modal-header">
+              <div>
+                <p className="eyebrow">{module?.label} record</p>
+                <h2 id="record-detail-title">Record details</h2>
+              </div>
+              <button className="icon-button" type="button" onClick={() => setSelectedRecord(null)} aria-label="Close record details">
+                <X size={18} />
+              </button>
+            </header>
+            <dl className="record-details">
+              {Object.entries(selectedRecord).filter(([key]) => key !== "id").map(([key, value]) => (
+                <div key={key}>
+                  <dt>{key.replace(/([A-Z])/g, " $1")}</dt>
+                  <dd>{formatCell(key, value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

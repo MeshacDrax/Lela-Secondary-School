@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
-import type { Role } from "@lela/shared";
+import { secondaryGrades, type Role } from "@lela/shared";
 import {
   auditLogs,
   dashboardMetrics,
@@ -253,6 +253,14 @@ router.get("/:module", requireAuth, (req, res, next) => {
 });
 
 router.post("/students", requireAuth, authorize(leadership), (req, res) => {
+  if (
+    typeof req.body?.name !== "string" ||
+    !req.body.name.trim() ||
+    !secondaryGrades.includes(req.body.className)
+  ) {
+    throw new ApiError(400, "Student name and a valid Grade 10, Grade 11, or Grade 12 class are required");
+  }
+
   const id = `std-${nanoid(8)}`;
   const student = {
     id,
