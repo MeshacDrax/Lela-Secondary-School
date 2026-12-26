@@ -27,7 +27,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { apiRequest, downloadReport, login, realtimeUrl } from "./api/client";
+import { apiRequest, downloadOfflineReport, downloadReport, login, realtimeUrl } from "./api/client";
 import { fallbackDashboard, fallbackExpenseRecords, fallbackPaymentRecords, fallbackRecords } from "./data/fallback";
 
 type ModuleItem = {
@@ -277,9 +277,11 @@ export default function App() {
     if (token.startsWith("offline-")) {
       const fallback = fallbackRecords[activeModule] ?? [];
       const storedRecords = readOfflineRecords(activeModule);
-      setRecords(activeModule === "students"
+      const sourceRecords = activeModule === "students"
         ? [...readOfflineAdmissions(), ...fallback]
-        : storedRecords.length ? storedRecords : fallback);
+        : storedRecords.length ? storedRecords : fallback;
+      const normalizedQuery = query.trim().toLowerCase();
+      setRecords(normalizedQuery ? sourceRecords.filter((record) => JSON.stringify(record).toLowerCase().includes(normalizedQuery)) : sourceRecords);
       setLoading(false);
       return;
     }
@@ -391,11 +393,26 @@ export default function App() {
     }
 
     try {
+      if (token.startsWith("offline-")) {
+        const includeFinanceDetails = activeModule === "finance" && ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(user?.role ?? "");
+        const relatedRows = includeFinanceDetails
+          ? [
+              ...paymentHistory.filter((record) => !query || JSON.stringify(record).toLowerCase().includes(query.toLowerCase())).map((record) => ({ reportSection: "Fee payment", ...record })),
+              ...expenseRecords.filter((record) => !query || JSON.stringify(record).toLowerCase().includes(query.toLowerCase())).map((record) => ({ reportSection: "Expense or purchase", ...record }))
+            ]
+          : [];
+        const reportRows = includeFinanceDetails
+          ? [...records.map((record) => ({ reportSection: "Student fee account", ...record })), ...relatedRows]
+          : records;
+        await downloadOfflineReport(activeModule, reportRows, format);
+        setNotice(`${format === "pdf" ? "PDF" : "Excel"} report downloaded`);
+        return true;
+      }
       await downloadReport(activeModule, token, format, query);
       setNotice(`${format === "pdf" ? "PDF" : "Excel"} report downloaded`);
       return true;
-    } catch {
-      setNotice("Report export needs the API server");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Report export failed");
       return false;
     }
   }

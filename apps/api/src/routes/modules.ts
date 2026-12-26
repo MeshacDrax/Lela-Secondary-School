@@ -50,43 +50,83 @@ function filterRecords(records: unknown[], query: string | undefined) {
   return records.filter((record) => JSON.stringify(record).toLowerCase().includes(normalized));
 }
 
-function csvEscape(value: unknown) {
-  const text = value == null ? "" : String(value);
-  return `"${text.replace(/"/g, '""')}"`;
+function reportValue(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(reportValue).join(", ");
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
-function toCsv(records: unknown[]) {
-  if (!records.length) {
-    return "";
-  }
+function xmlEscape(value: unknown) {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
+  return reportValue(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ").replace(/[&<>"']/g, (character) => entities[character] ?? character);
+}
 
+function toExcelXml(records: unknown[]) {
   const rows = records as Record<string, unknown>[];
-  const headers = Object.keys(rows[0]);
-  return [headers.map(csvEscape).join(","), ...rows.map((row) => headers.map((header) => csvEscape(row[header])).join(","))].join("\n");
+  const headers = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  if (!headers.length) headers.push("Message");
+  const worksheetRows = [
+    `<Row>${headers.map((header) => `<Cell><Data ss:Type="String">${xmlEscape(header)}</Data></Cell>`).join("")}</Row>`,
+    ...(rows.length
+      ? rows.map((row) => `<Row>${headers.map((header) => {
+          const value = row[header];
+          const type = typeof value === "number" && Number.isFinite(value) ? "Number" : "String";
+          return `<Cell><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`;
+        }).join("")}</Row>`)
+      : [`<Row><Cell><Data ss:Type="String">No matching records</Data></Cell></Row>`])
+  ].join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Report"><Table>${worksheetRows}</Table></Worksheet></Workbook>`;
 }
 
 function createSimplePdf(title: string, records: unknown[]) {
+  const ascii = (value: unknown) => reportValue(value).replace(/[^\x20-\x7E]/g, "?");
+  const escapePdf = (value: string) => value.replace(/([\\()])/g, "\\$1");
   const lines = [
     "Lela Secondary School",
     title,
     `Generated: ${new Date().toISOString()}`,
+    `Records: ${records.length}`,
     "",
-    ...records.slice(0, 18).map((record, index) => `${index + 1}. ${JSON.stringify(record).slice(0, 160)}`)
+    ...records.flatMap((record, index) => [
+      `Record ${index + 1}`,
+      ...Object.entries(record as Record<string, unknown>).map(([key, value]) => `  ${key}: ${ascii(value)}`),
+      ""
+    ])
+  ].map((line) => ascii(line).slice(0, 115));
+  const pageLines = Array.from({ length: Math.max(1, Math.ceil(lines.length / 48)) }, (_, index) => lines.slice(index * 48, (index + 1) * 48));
+  const firstPageId = 3;
+  const fontId = firstPageId + pageLines.length * 2;
+  const pageIds = pageLines.map((_, index) => firstPageId + index * 2);
+  const objects: string[] = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`
   ];
-  const content = lines.join("\\n").replace(/[()]/g, "");
-  const stream = `BT /F1 11 Tf 50 780 Td ${content
-    .split("\\n")
-    .map((line, index) => `${index === 0 ? "" : "0 -16 Td "}(${line}) Tj`)
-    .join(" ")} ET`;
-  const objects = [
-    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj",
-    "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
-    `5 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`
-  ];
-  const body = objects.join("\n");
-  return Buffer.from(`%PDF-1.4\n${body}\ntrailer << /Root 1 0 R >>\n%%EOF`);
+
+  pageLines.forEach((page, index) => {
+    const pageId = firstPageId + index * 2;
+    const contentId = pageId + 1;
+    const commands = page.map((line, lineIndex) => `${lineIndex === 0 ? "" : "T* "}(${escapePdf(line)}) Tj`).join("\n");
+    const stream = `BT\n/F1 9 Tf\n13 TL\n48 756 Td\n${commands}\nET`;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+    objects.push(`<< /Length ${Buffer.byteLength(stream, "ascii")} >>\nstream\n${stream}\nendstream`);
+  });
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    const objectId = index + 1;
+    offsets[objectId] = Buffer.byteLength(pdf, "ascii");
+    pdf += `${objectId} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = Buffer.byteLength(pdf, "ascii");
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let objectId = 1; objectId <= objects.length; objectId += 1) {
+    pdf += `${String(offsets[objectId]).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return Buffer.from(pdf, "ascii");
 }
 
 router.get("/school", (_req, res) => {
@@ -165,13 +205,20 @@ router.get("/reports/:module", requireAuth, (req, res, next) => {
       throw new ApiError(403, "You do not have permission to export this report");
     }
 
-    const records = filterRecords(moduleData[moduleKey], String(req.query.q ?? ""));
+    const sourceRecords = moduleKey === "finance" && financeViewRoles.includes(req.user!.role)
+      ? [
+          ...finance.map((record) => ({ reportSection: "Student fee account", ...record })),
+          ...paymentTransactions.map((record) => ({ reportSection: "Fee payment", ...record })),
+          ...expenses.map((record) => ({ reportSection: "Expense or purchase", ...record }))
+        ]
+      : moduleData[moduleKey];
+    const records = filterRecords(sourceRecords, String(req.query.q ?? ""));
     const filename = `${moduleKey}-report`;
 
     if (format === "excel") {
-      res.setHeader("Content-Type", "text/csv");
-      res.setHeader("Content-Disposition", `attachment; filename="${filename}.csv"`);
-      return res.send(toCsv(records));
+      res.setHeader("Content-Type", "application/vnd.ms-excel; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}.xls"`);
+      return res.send(toExcelXml(records));
     }
 
     if (format === "pdf") {
