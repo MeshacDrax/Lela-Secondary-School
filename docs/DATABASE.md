@@ -22,6 +22,14 @@ apps/api/prisma/schema.prisma
 - Transport routes, drivers, and student allocation.
 - AI insights, backup runs, and audit logs.
 
+## Secondary School Levels
+
+`SchoolClass.level` stores the Kenyan senior secondary grade number. Valid levels
+for this system are `10`, `11`, and `12`, displayed as Grade 10, Grade 11, and
+Grade 12. Streams belong to a class level, so names such as `Grade 10 Green`
+combine the grade with its stream. Alumni records remain separate from active
+Grade 10–12 classes.
+
 ## Local PostgreSQL Setup
 
 ```bash

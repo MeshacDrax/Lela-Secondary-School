@@ -28,10 +28,9 @@ export const fallbackDashboard = {
       { label: "Fri", value: 94 }
     ],
     performance: [
-      { label: "Form 1", value: 68 },
-      { label: "Form 2", value: 64 },
-      { label: "Form 3", value: 71 },
-      { label: "Form 4", value: 76 }
+      { label: "Grade 10", value: 64 },
+      { label: "Grade 11", value: 71 },
+      { label: "Grade 12", value: 76 }
     ]
   },
   modules: [
@@ -63,7 +62,7 @@ export const fallbackRecords: Record<string, Array<Record<string, unknown>>> = {
       id: "std-1001",
       studentId: "LS-2026-0001",
       name: "Amani Were",
-      className: "Form 4",
+      className: "Grade 12",
       stream: "Green",
       guardian: "Joseph Were",
       attendanceRate: 96,
@@ -74,7 +73,7 @@ export const fallbackRecords: Record<string, Array<Record<string, unknown>>> = {
       id: "std-1002",
       studentId: "LS-2026-0002",
       name: "Neema Akinyi",
-      className: "Form 3",
+      className: "Grade 11",
       stream: "Gold",
       guardian: "Rose Akinyi",
       attendanceRate: 98,

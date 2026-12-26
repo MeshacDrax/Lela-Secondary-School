@@ -107,10 +107,9 @@ router.get("/dashboard", requireAuth, (req, res) => {
           { label: "Fri", value: 94 }
         ],
         performance: [
-          { label: "Form 1", value: 68 },
-          { label: "Form 2", value: 64 },
-          { label: "Form 3", value: 71 },
-          { label: "Form 4", value: 76 }
+          { label: "Grade 10", value: 64 },
+          { label: "Grade 11", value: 71 },
+          { label: "Grade 12", value: 76 }
         ]
       },
       notifications,

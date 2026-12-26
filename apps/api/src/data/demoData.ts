@@ -233,13 +233,13 @@ export const students = [
     admissionNumber: "LELA/2026/001",
     studentId: "LS-2026-0001",
     name: "Amani Were",
-    className: "Form 4",
+    className: "Grade 12",
     stream: "Green",
     gender: "Male",
     guardian: "Joseph Were",
     guardianPhone: "+254 712 455 901",
     medicalInfo: "Asthma inhaler on file",
-    academicHistory: "Transferred from Lela Junior, top 10 in Form 3",
+    academicHistory: "Transferred from Lela Junior, top 10 in Grade 11",
     status: "Active",
     attendanceRate: 96,
     averageScore: 82,
@@ -251,7 +251,7 @@ export const students = [
     admissionNumber: "LELA/2026/002",
     studentId: "LS-2026-0002",
     name: "Neema Akinyi",
-    className: "Form 3",
+    className: "Grade 11",
     stream: "Gold",
     gender: "Female",
     guardian: "Rose Akinyi",
@@ -269,7 +269,7 @@ export const students = [
     admissionNumber: "LELA/2025/119",
     studentId: "LS-2025-0119",
     name: "Brian Mutiso",
-    className: "Form 2",
+    className: "Grade 10",
     stream: "White",
     gender: "Male",
     guardian: "Lydia Mutiso",
@@ -309,7 +309,7 @@ export const teachers = [
     name: "Mary Wanjiku",
     role: "Senior Teacher",
     subjects: ["Mathematics", "Physics"],
-    classes: ["Form 4 Green", "Form 3 Gold"],
+    classes: ["Grade 12 Green", "Grade 11 Gold"],
     attendanceRate: 97,
     leaveDays: 4,
     payrollStatus: "Processed",
@@ -321,7 +321,7 @@ export const teachers = [
     name: "Samuel Kiptoo",
     role: "Head of Humanities",
     subjects: ["History", "CRE"],
-    classes: ["Form 2 White", "Form 1 Green"],
+    classes: ["Grade 10 White", "Grade 10 Green"],
     attendanceRate: 95,
     leaveDays: 2,
     payrollStatus: "Processed",
@@ -333,7 +333,7 @@ export const teachers = [
     name: "Janet Odhiambo",
     role: "Class Teacher",
     subjects: ["English", "Literature"],
-    classes: ["Form 3 White"],
+    classes: ["Grade 11 White"],
     attendanceRate: 92,
     leaveDays: 7,
     payrollStatus: "Pending approval",
@@ -342,21 +342,21 @@ export const teachers = [
 ];
 
 export const attendance = [
-  { id: "att-001", date: "2026-05-07", group: "Form 4 Green", present: 42, absent: 2, late: 1, qrEnabled: true },
-  { id: "att-002", date: "2026-05-07", group: "Form 3 Gold", present: 39, absent: 1, late: 3, qrEnabled: true },
+  { id: "att-001", date: "2026-05-07", group: "Grade 12 Green", present: 42, absent: 2, late: 1, qrEnabled: true },
+  { id: "att-002", date: "2026-05-07", group: "Grade 11 Gold", present: 39, absent: 1, late: 3, qrEnabled: true },
   { id: "att-003", date: "2026-05-07", group: "Staff", present: 61, absent: 3, late: 4, qrEnabled: false }
 ];
 
 export const academics = [
-  { id: "aca-001", item: "Form 4 CAT 2", className: "Form 4", status: "Published", meanScore: 72, rankingReady: true },
-  { id: "aca-002", item: "Form 3 Midterm Exam", className: "Form 3", status: "Marking", meanScore: 68, rankingReady: false },
-  { id: "aca-003", item: "Mathematics Assignment", className: "Form 2", status: "Due Friday", meanScore: 0, rankingReady: false }
+  { id: "aca-001", item: "Grade 12 CAT 2", className: "Grade 12", status: "Published", meanScore: 72, rankingReady: true },
+  { id: "aca-002", item: "Grade 11 Midterm Exam", className: "Grade 11", status: "Marking", meanScore: 68, rankingReady: false },
+  { id: "aca-003", item: "Mathematics Assignment", className: "Grade 10", status: "Due Friday", meanScore: 0, rankingReady: false }
 ];
 
 export const timetable = [
-  { id: "tt-001", day: "Monday", period: "08:00 - 08:40", className: "Form 4 Green", subject: "Mathematics", teacher: "Mary Wanjiku", room: "Lab 2", conflict: false },
-  { id: "tt-002", day: "Monday", period: "08:40 - 09:20", className: "Form 3 Gold", subject: "Physics", teacher: "Mary Wanjiku", room: "Lab 1", conflict: false },
-  { id: "tt-003", day: "Tuesday", period: "11:00 - 11:40", className: "Form 2 White", subject: "History", teacher: "Samuel Kiptoo", room: "Room 12", conflict: false }
+  { id: "tt-001", day: "Monday", period: "08:00 - 08:40", className: "Grade 12 Green", subject: "Mathematics", teacher: "Mary Wanjiku", room: "Lab 2", conflict: false },
+  { id: "tt-002", day: "Monday", period: "08:40 - 09:20", className: "Grade 11 Gold", subject: "Physics", teacher: "Mary Wanjiku", room: "Lab 1", conflict: false },
+  { id: "tt-003", day: "Tuesday", period: "11:00 - 11:40", className: "Grade 10 White", subject: "History", teacher: "Samuel Kiptoo", room: "Room 12", conflict: false }
 ];
 
 export const finance = [
@@ -386,7 +386,7 @@ export const library = [
 export const inventory = [
   { id: "ast-001", tag: "LSS-LAB-MIC-014", item: "Microscope", location: "Biology Lab", condition: "Good", custodian: "Janet Odhiambo" },
   { id: "ast-002", tag: "LSS-ICT-LAP-032", item: "Laptop", location: "ICT Lab", condition: "Needs service", custodian: "ICT Office" },
-  { id: "ast-003", tag: "LSS-CLS-DES-210", item: "Desk", location: "Form 2 White", condition: "Good", custodian: "Class Teacher" }
+  { id: "ast-003", tag: "LSS-CLS-DES-210", item: "Desk", location: "Grade 10 White", condition: "Good", custodian: "Class Teacher" }
 ];
 
 export const hostel = [

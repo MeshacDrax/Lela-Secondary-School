@@ -132,6 +132,7 @@ model Staff {
 model SchoolClass {
   id        String    @id @default(cuid())
   name      String
+  // Kenyan senior school levels: Grade 10, Grade 11, and Grade 12.
   level     Int
   streams   Stream[]
   students  Student[]
