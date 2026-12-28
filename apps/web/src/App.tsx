@@ -674,8 +674,8 @@ function LoginScreen({
   theme: Theme;
   setTheme: (theme: Theme) => void;
 }) {
-  const [email, setEmail] = useState("admin@lela.sch.ke");
-  const [password, setPassword] = useState("Admin@123");
+  const [email, setEmail] = useState(offlineDemo || import.meta.env.DEV ? "admin@lela.sch.ke" : "");
+  const [password, setPassword] = useState(offlineDemo || import.meta.env.DEV ? "Admin@123" : "");
   const [submitting, setSubmitting] = useState(false);
 
   async function submit(event: React.FormEvent) {
@@ -695,11 +695,11 @@ function LoginScreen({
           <img className="large-crest" src={`${import.meta.env.BASE_URL}lela-school-logo.png`} alt="Lela Secondary School logo" />
           <p className="eyebrow">Secure School Management</p>
           <h1>Lela Secondary School</h1>
-          <div className="login-stats">
+          {(offlineDemo || import.meta.env.DEV) && <div className="login-stats">
             <span>1,284 Students</span>
             <span>87 Staff</span>
             <span>3 Campuses</span>
-          </div>
+          </div>}
         </div>
 
         <form className="login-card" onSubmit={submit}>
@@ -720,7 +720,7 @@ function LoginScreen({
             {submitting ? "Signing in..." : "Sign in"}
             <ChevronRight size={18} />
           </button>
-          <div className="demo-grid">
+          {(offlineDemo || import.meta.env.DEV) && <div className="demo-grid">
             {demoAccounts.map(([role, demoEmail, demoPassword]) => (
               <button
                 key={role}
@@ -733,7 +733,7 @@ function LoginScreen({
                 {role}
               </button>
             ))}
-          </div>
+          </div>}
         </form>
       </section>
     </div>
