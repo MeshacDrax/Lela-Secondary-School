@@ -58,6 +58,7 @@ export interface ApiEnvelope<T> {
 
 export const permissionLabels = {
   students: "Manage student profiles and admissions",
+  timetable: "Manage timetable lessons",
   teachers: "Manage teachers and staff assignments",
   attendance: "Mark and edit attendance",
   academics: "Enter and edit marks",
@@ -69,7 +70,7 @@ export function rolePermissions(role: Role): Permission[] {
   const permissions: Permission[] = ["reports"];
   if (["ADMIN", "PRINCIPAL", "TEACHER"].includes(role))
     permissions.push("students", "attendance", "academics");
-  if (role === "ADMIN" || role === "PRINCIPAL") permissions.push("teachers");
+  if (role === "ADMIN" || role === "PRINCIPAL") permissions.push("teachers", "timetable");
   if (
     ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT", "PARENT"].includes(
       role,

@@ -62,7 +62,7 @@ function syncTeacher(s: School, u: Account) {
     userId: u.id,
     name: u.name,
     email: u.email,
-    staffNumber: "LSS/T/" + String(s.teachers.length + 1).padStart(3, "0"),
+    staffNumber: "LSS/T/" + String(s.teachers.reduce((n,t)=>Math.max(n,Number(t.staffNumber.split("/").pop())||0),0) + 1).padStart(3, "0"),
     role: "Teacher",
     subjects: [],
     classes: [],

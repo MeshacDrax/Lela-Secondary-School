@@ -362,7 +362,7 @@ router.post("/teachers", requireAuth, authorize(leadership), write(201, ({ audit
   const teacher = {
     id: `tch-${nanoid(8)}`,
     userId: account.id,
-    staffNumber: `LSS/T/${String(teachers.length + 1).padStart(3, "0")}`,
+    staffNumber: `LSS/T/${String(teachers.reduce((n,t)=>Math.max(n,Number(t.staffNumber.split("/").pop())||0),0) + 1).padStart(3, "0")}`,
     name: name.trim(),
     email: account.email,
     role: roleTitle.trim(),
@@ -442,10 +442,12 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), wri
   }
 
   const id = `std-${nanoid(8)}`;
+  let seq=students.length+1;
+  while(students.some(s=>s.admissionNumber==="LELA/2026/"+seq || s.studentId==="LS-2026-"+String(seq).padStart(4,"0"))) seq++;
   const student = {
     id,
-    admissionNumber: req.body.admissionNumber ?? `LELA/2026/${students.length + 1}`,
-    studentId: req.body.studentId ?? `LS-2026-${String(students.length + 1).padStart(4, "0")}`,
+    admissionNumber: req.body.admissionNumber ?? `LELA/2026/${seq}`,
+    studentId: req.body.studentId ?? `LS-2026-${String(seq).padStart(4, "0")}`,
     name: req.body.name.trim(),
     className: req.body.className,
     stream: req.body.stream ?? "",
@@ -461,6 +463,7 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), wri
     disciplinePoints: 100,
   };
 
+  if(students.some(s=>s.admissionNumber===student.admissionNumber || s.studentId===student.studentId)) throw new ApiError(409,"Student number already registered");
   students.push(student);
   finance.push({
     id: `fin-${nanoid(8)}`,
@@ -619,7 +622,7 @@ router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), writ
   Object.assign(payment, { amount: numericAmount, method: method.trim(), reference: nextReference, updatedBy: req.user!.name });
   account.paid += numericAmount - previousAmount;
   account.balance = Math.max(account.billed - account.paid, 0);
-  account.lastReceipt = nextReference;
+  account.lastReceipt = paymentTransactions.find(p=>p.studentId===payment.studentId)?.reference ?? nextReference;
   Object.assign(account,{credit:Math.max(0,account.paid-account.billed)});
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited fee payment ${nextReference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
@@ -636,9 +639,80 @@ router.get("/finance/summary/balances", requireAuth, authorize(financeViewRoles)
       totalOutstanding,
       totalBilled,
       totalPaid,
-      collectionRate: Math.round((totalPaid / totalBilled) * 100)
+      collectionRate: totalBilled ? Math.round((totalPaid / totalBilled) * 100) : 0
     }
   });
 }));
 
 export { router as modulesRouter };
+
+function lesson(edit: boolean) {
+  return write(edit ? 200 : 201, ({ timetable }, req) => {
+    const { day, start, end, subject, className, teacher, room } = req.body ?? {};
+    const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if (![day,start,end,subject,className,teacher,room].every(x => typeof x==="string" && x.trim() && x.length<=100)
+      || !["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].includes(day)
+      || !time.test(start) || !time.test(end) || start>=end)
+      throw new ApiError(400,"Enter lesson details and a valid time range");
+    const id = edit ? String(req.params.id) : "tt-"+nanoid();
+    const index = timetable.findIndex(t=>t.id===id);
+    if (edit && index<0) throw new ApiError(404,"Lesson not found");
+    const entry = {id, day, period:start+" - "+end, subject:subject.trim(), className:className.trim(), teacher:teacher.trim(), room:room.trim(), conflict:false};
+    for (const t of timetable) {
+      const [from,to] = t.period.split(" - ");
+      if (t.id!==id && t.day===day && from<end && start<to &&
+        (["teacher","room","className"] as const).some(k=>t[k].toLowerCase()===entry[k].toLowerCase()))
+        throw new ApiError(409,"Teacher, class or room already booked");
+    }
+    if (edit) timetable[index]=entry;
+    else timetable.push(entry);
+    return entry;
+  });
+}
+router.post("/timetable", requireAuth, authorize(leadership), lesson(false));
+router.put("/timetable/:id", requireAuth, authorize(leadership), lesson(true));
+
+const deletions = {
+  students:"students", teachers:"teachers", attendance:"attendance", academics:"academics",
+  timetable:"timetable", "finance/expenses":"expenses", "finance/payments":"paymentTransactions"
+} as const;
+for (const [path,key] of Object.entries(deletions)) {
+  router.delete("/"+path+"/:id", requireAuth, authorize(path.startsWith("finance/") ? ["ACCOUNTANT"] : ["ADMIN"]),
+    write(200,(s,req)=>{
+      const rows = s[key] as unknown as Record<string,unknown>[];
+      const index = rows.findIndex(r=>r.id===req.params.id);
+      if(index<0) throw new ApiError(404,"Record not found");
+      const row = rows[index];
+      const id = row.id;
+      if(key==="students"){
+        const linked = [...s.attendance,...s.academics,...s.paymentTransactions,...s.paymentRequests] as Record<string,unknown>[];
+        if(linked.some(r=>r.studentId===id) || s.users.some(u=>u.linkedStudentId===id)
+          || s.finance.some(f=>f.studentId===id && (f.billed || f.paid)))
+          throw new ApiError(409,"Student has linked records, accounts or fees");
+        const i=s.finance.findIndex(f=>f.studentId===id);
+        if(i>=0) s.finance.splice(i,1);
+      }
+      if(key==="teachers"){
+        const i=s.users.findIndex(u=>u.id===row.userId);
+        if(s.timetable.some(t=>t.teacher===row.name) || (i>=0 && s.users[i].role!=="TEACHER"))
+          throw new ApiError(409,"Check the linked account and timetable before deleting");
+        if(i>=0) s.users.splice(i,1);
+      }
+      if(key==="expenses" && row.status!=="Pending Approval")
+        throw new ApiError(409,"Reviewed expenses cannot be deleted");
+      if(key==="paymentTransactions"){
+        const f=s.finance.find(a=>a.studentId===row.studentId);
+        const student=s.students.find(a=>a.id===row.studentId);
+        if(!f || !student || f.paid<Number(row.amount)) throw new ApiError(409,"Check the student balance");
+        f.paid-=Number(row.amount);
+        f.balance=Math.max(0,f.billed-f.paid);
+        Object.assign(f,{credit:Math.max(0,f.paid-f.billed)});
+        student.feeBalance=f.balance;
+        f.lastReceipt=s.paymentTransactions.find(p=>p.studentId===row.studentId && p.id!==id)?.reference ?? "—";
+      }
+      rows.splice(index,1);
+      s.auditLogs.unshift({id:nanoid(),actor:req.user!.name,module:key,action:"Deleted "+id+
+        (row.amount ? " KES "+row.amount+" "+(row.reference??"") : ""),timestamp:new Date().toISOString(),severity:"Info"});
+      return {id};
+    }));
+}
