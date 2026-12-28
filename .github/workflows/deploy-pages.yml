@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   build:
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://lela-secondary-school-api-mdp-rints.vercel.app' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -28,6 +30,25 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Verify the production school API before publishing
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const base = new URL(process.env.VITE_API_BASE_URL);
+          assert.equal(base.protocol, 'https:');
+          const origin = 'https://meshacdrax.github.io';
+          const response = await fetch(new URL('/health', base), {
+            headers: { Origin: origin }, signal: AbortSignal.timeout(45000)
+          });
+          assert.equal(response.status, 200, 'School database unavailable');
+          assert.equal(response.headers.get('access-control-allow-origin'), origin);
+          const health = await response.json();
+          assert.equal(health.service, 'lela-secondary-school-api');
+          assert.equal(health.status, 'ok');
+          const students = await fetch(new URL('/api/students', base));
+          assert.equal(students.status, 401, 'Expected sign-in to be required');
+          JS
+
       - name: Install dependencies
         run: npm ci
 
@@ -37,8 +58,7 @@ jobs:
           npm --workspace @lela/web run build
         env:
           VITE_BASE_PATH: /Lela-Secondary-School/
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_OFFLINE_DEMO: "true"
+          VITE_OFFLINE_DEMO: "false"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -22,7 +22,7 @@ Use a dedicated empty PostgreSQL database with durable storage, restricted acces
 [{"id":"staff-01","name":"School Administrator","email":"admin@example.org","role":"ADMIN","avatarInitials":"SA","password":"<unique random password>"}]
 ```
 
-Set the GitHub Actions repository variable `VITE_API_BASE_URL` to the HTTPS API origin and rebuild Pages. Without this setting the Pages workflow enables a browser-only demo. Existing browser records and records from older running servers are not imported automatically. Export and reconcile them before switching. Never place database credentials in frontend variables.
+Set the GitHub Actions repository variable `VITE_API_BASE_URL` to the HTTPS API origin and rebuild Pages. The Pages workflow defaults to the school Vercel API and verifies database readiness and access controls before publishing. Existing browser records and records from older running servers are not imported automatically. Export and reconcile them before switching. Never place database credentials in frontend variables.
 
 ### Prisma reference design
 

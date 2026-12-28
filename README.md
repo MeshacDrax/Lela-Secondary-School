@@ -31,7 +31,7 @@ Expected Pages URL:
 
 [https://meshacdrax.github.io/Lela-Secondary-School/](https://meshacdrax.github.io/Lela-Secondary-School/)
 
-GitHub Pages hosts the frontend only. The Express API should be deployed separately to a Node-compatible host and wired into the frontend with `VITE_API_BASE_URL`. The static site includes demo-login fallback data so the dashboard remains explorable before the API is hosted.
+GitHub Pages hosts the frontend only. The Express API should be deployed separately to a Node-compatible host and wired into the frontend with `VITE_API_BASE_URL`. Publishing requires a healthy school API and disables offline demo login.
 
 ## Demo Credentials
 
@@ -67,7 +67,7 @@ See:
 
 ## School workflows
 
-Use an API-connected session for the full workflows. GitHub Pages without an API is an isolated demo. Existing parent and student sessions must sign in again for the linked student ID to appear in their token.
+Use an API-connected session for the full workflows. The production Pages workflow requires a healthy API. Browser-only demo mode must be explicitly enabled in a separate local build. Existing parent and student sessions must sign in again for the linked student ID to appear in their token.
 
 - Home refreshes totals on navigation, focus and every minute while visible. Attendance uses Nairobi dates and counts late arrivals as present.
 - In Students, select a profile to print an ID or edit details. An administrator or principal can create a parent login after verifying the guardian. Each login links to one student.
