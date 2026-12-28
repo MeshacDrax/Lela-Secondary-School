@@ -35,6 +35,8 @@ export const backup: RequestHandler = async (req,res)=>{
   if(!secret || req.method!=="GET" || actual.length!==expected.length || !timingSafeEqual(actual,expected)){
     res.sendStatus(401); return;
   }
+  const scheduled=req.get("user-agent")==="vercel-cron/1.0";
+  const startedAt=new Date().toISOString();
   let step="snapshot";
   try {
     const archive=encrypt(await backupText());
@@ -52,11 +54,36 @@ export const backup: RequestHandler = async (req,res)=>{
     const cutoff=Date.now()-30*86400000;
     const old=backups.filter(b=>b.uploadedAt.getTime()<cutoff);
     if(old.length && backups.length-old.length>=7) await del(old.map(b=>b.pathname));
-    console.info("Offsite backup verified",path,digest(copy));
+    if(scheduled){
+      step="receipt";
+      await put(receipt,JSON.stringify({startedAt,path,size:copy.length,verifiedAt:new Date().toISOString()}),
+        {access:"private",contentType:"application/json",addRandomSuffix:false,allowOverwrite:true});
+    }
+    console.info("Offsite backup verified",path,digest(copy),scheduled?"scheduled":"manual");
     if(req.query.download==="1") res.type("application/octet-stream").send(copy);
     else res.json({verified:true,path,sha256:digest(copy)});
   } catch(e) {
     console.error("Offsite backup failure",step,e instanceof Error?e.name:"unknown");
     res.status(503).json({verified:false,step});
+  }
+};
+
+// Only authenticated Vercel cron requests that finished read-back and retention
+// advance this marker. Never expose the archive URL, key, hash or contents.
+const receipt="lela/monitor/last-scheduled.json";
+export const backupStatus:RequestHandler=async (_req,res)=>{
+  res.set("Cache-Control","no-store");
+  try {
+    const saved=await get(receipt,{access:"private",useCache:false});
+    if(!saved) {res.json({verified:false,reason:"no scheduled receipt"});return}
+    if(saved.statusCode!==200) throw Error();
+    const {startedAt,verifiedAt,path,size}=await new Response(saved.stream).json();
+    if(typeof path!=="string" || !path.startsWith(prefix) || !(size>418) ||
+       !Number.isFinite(Date.parse(startedAt)) || !(Date.parse(verifiedAt)>=Date.parse(startedAt))) throw Error();
+    const files=await list({prefix:path,limit:1});
+    if(!files.blobs.some(b=>b.pathname===path && b.size===size)) throw Error();
+    res.json({verified:true,startedAt,verifiedAt});
+  } catch {
+    res.status(503).json({verified:false,reason:"unable to confirm archive"});
   }
 };

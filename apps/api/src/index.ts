@@ -1,4 +1,4 @@
-import {backup} from "./backup";
+import {backup,backupStatus} from "./backup";
 import accountRouter from "./routes/accounts";
 import { initialize, accounts } from "./data/database";
 import cors from "cors";
@@ -37,6 +37,7 @@ app.get("/health", async (_req, res) => {
 });
 
 app.get("/api/offsite-backup", backup);
+app.get("/api/offsite-backup-status", backupStatus);
 app.use("/api/auth", authRouter);
 app.use("/api/accounts", accountRouter);
 app.use("/api", modulesRouter);
