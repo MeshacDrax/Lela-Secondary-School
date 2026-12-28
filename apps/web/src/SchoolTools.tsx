@@ -57,7 +57,7 @@ export default function SchoolTools({
     <div className="school-heading">
       <img
         width="48"
-        src={import.meta.env.BASE_URL + "lela-school-logo.png"}
+        src={import.meta.env.BASE_URL + "lela-school-logo.webp"}
         alt=""
       />
       <strong>Lela Secondary School</strong>
