@@ -1,3 +1,4 @@
+import { initialize } from "./data/database";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -32,6 +33,6 @@ app.use("/api", modulesRouter);
 app.use(notFound);
 app.use(errorHandler);
 
-app.listen(env.PORT, () => {
+initialize().then(() => app.listen(env.PORT, () => {
   console.log(`Lela Secondary School API running on http://localhost:${env.PORT}`);
-});
+})).catch(error => { console.error(error.message); process.exit(1); });

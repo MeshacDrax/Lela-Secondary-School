@@ -5,6 +5,7 @@
 ```bash
 npm install
 cp .env.example .env
+docker compose up -d --wait postgres
 npm run dev
 ```
 
@@ -17,6 +18,8 @@ npm run build
 The frontend build is produced in `apps/web/dist`. The API build is produced in `apps/api/dist`.
 
 ## Docker Compose
+
+For the full stack, configure JWT_SECRET and INITIAL_USERS per DATABASE.md and use a separate Compose project with a clean volume. The bundled database credentials are for local testing only.
 
 ```bash
 docker compose up --build
@@ -53,7 +56,7 @@ Frontend:
 
 1. Provision PostgreSQL.
 2. Set all environment variables in the cloud provider.
-3. Run Prisma migrations.
+3. Configure a clean database and initial users as described in DATABASE.md.
 4. Build and deploy API.
 5. Build and deploy frontend to static hosting or a Node web container.
 6. Configure HTTPS, CORS, and secure cookies/session policy if switching to cookie auth.

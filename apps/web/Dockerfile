@@ -12,6 +12,7 @@ COPY packages/shared packages/shared
 
 ARG VITE_API_BASE_URL=http://localhost:4000
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+RUN npm --workspace @lela/shared run build
 RUN npm --workspace @lela/web run build
 
 EXPOSE 4173

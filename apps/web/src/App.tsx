@@ -118,6 +118,8 @@ const fallbackUsers: Record<string, { password: string; user: AuthUser }> = {
   }
 };
 
+const offlineDemo = import.meta.env.VITE_OFFLINE_DEMO === "true" && !import.meta.env.VITE_API_BASE_URL;
+
 function readStoredAuth() {
   const raw = localStorage.getItem("lela-auth");
   if (!raw) {
@@ -125,7 +127,8 @@ function readStoredAuth() {
   }
 
   try {
-    return JSON.parse(raw) as { token: string; user: AuthUser };
+    const session = JSON.parse(raw) as { token: string; user: AuthUser };
+    return !offlineDemo && session.token.startsWith("offline-") ? null : session;
   } catch {
     localStorage.removeItem("lela-auth");
     return null;
@@ -249,7 +252,7 @@ export default function App() {
   const [dashboard, setDashboard] = useState<DashboardData>(fallbackDashboard);
   const [activeModule, setActiveModule] = useState("dashboard");
   const [records, setRecords] = useState<RecordRow[]>([]);
-  const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>(fallbackRecords.students);
+  const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>([]);
   const [paymentHistory, setPaymentHistory] = useState<RecordRow[]>([]);
   const [expenseRecords, setExpenseRecords] = useState<RecordRow[]>([]);
   const [query, setQuery] = useState("");
@@ -265,7 +268,7 @@ export default function App() {
 
     apiRequest<DashboardData>("/api/dashboard", token)
       .then((data) => setDashboard(data))
-      .catch(() => setDashboard(fallbackDashboard));
+      .catch(() => setNotice("Dashboard unavailable"));
   }, [token]);
 
   useEffect(() => {
@@ -288,7 +291,7 @@ export default function App() {
 
     apiRequest<RecordRow[]>(`/api/${activeModule}?q=${encodeURIComponent(query)}`, token)
       .then((data) => setRecords(data))
-      .catch(() => setRecords(fallbackRecords[activeModule] ?? []))
+      .catch(() => { setRecords([]); setNotice("Could not load school records"); })
       .finally(() => setLoading(false));
   }, [activeModule, query, token]);
 
@@ -298,7 +301,7 @@ export default function App() {
       setStudentDirectory([...readOfflineRecords("students"), ...fallbackRecords.students]);
       return;
     }
-    apiRequest<RecordRow[]>("/api/students", token).then(setStudentDirectory).catch(() => setStudentDirectory(fallbackRecords.students));
+    apiRequest<RecordRow[]>("/api/students", token).then(setStudentDirectory).catch(() => setStudentDirectory([]));
   }, [token, user]);
 
   useEffect(() => {
@@ -310,7 +313,7 @@ export default function App() {
       return;
     }
     apiRequest<RecordRow[]>("/api/finance/payments", token).then(setPaymentHistory).catch(() => setPaymentHistory([]));
-    apiRequest<RecordRow[]>("/api/finance/expenses", token).then(setExpenseRecords).catch(() => setExpenseRecords(fallbackExpenseRecords));
+    apiRequest<RecordRow[]>("/api/finance/expenses", token).then(setExpenseRecords).catch(() => setExpenseRecords([]));
   }, [activeModule, token, user]);
 
   useEffect(() => {
@@ -342,6 +345,10 @@ export default function App() {
       setUser(session.user);
       setActiveModule("dashboard");
     } catch (error) {
+      if (!offlineDemo) {
+        setLoginError(error instanceof Error ? error.message : "Could not connect to the school API");
+        return;
+      }
       const fallback = fallbackUsers[email.toLowerCase()];
       if (fallback?.password === password) {
         const session = { token: `offline-${fallback.user.role.toLowerCase()}`, user: fallback.user };
@@ -629,6 +636,7 @@ export default function App() {
         </header>
 
         <main>
+          {token.startsWith("offline-") && <p role="status">Offline demo · Changes stay in this browser only.</p>}
           {activeModule === "dashboard" ? (
             <DashboardView data={dashboard} />
           ) : (

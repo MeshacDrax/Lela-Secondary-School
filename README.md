@@ -16,6 +16,7 @@ A modern full-stack school management platform for **Lela Secondary School**, bu
 ```bash
 npm install
 cp .env.example .env
+docker compose up -d --wait postgres
 npm run dev
 ```
 
@@ -50,11 +51,11 @@ GitHub Pages hosts the frontend only. The Express API should be deployed separat
 - Accountants record student fee payments and can print or edit submitted payment receipts.
 - Accountants record expenses and school purchases; each starts as pending approval.
 - Principals and Deputy Principals approve or reject pending expenses and purchase payments.
-- Expense and payment records use in-memory demo storage until the production database repositories are connected.
+- Expenses and payments are committed to PostgreSQL.
 
 ## Production Notes
 
-The API runs against in-memory demo data by default so the full interface can be explored immediately. For production, connect PostgreSQL with `DATABASE_URL`, run Prisma migrations, and replace demo data access with Prisma repositories. The schema is already included under `apps/api/prisma/schema.prisma`.
+The API requires PostgreSQL. See [database setup](docs/DATABASE.md) for live accounts, backups and testing. Demo credentials are for local testing only.
 
 See:
 

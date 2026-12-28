@@ -1,18 +1,12 @@
+import { read, write } from "../data/database";
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import { secondaryGrades, type Role } from "@lela/shared";
 import {
-  auditLogs,
   dashboardMetrics,
-  expenses,
-  finance,
-  moduleData,
   moduleDefinitions,
   notifications,
-  paymentTransactions,
   schoolProfile,
-  students,
-  teachers,
   type DemoModuleKey
 } from "../data/demoData";
 import { registerTeacherAccount, updateTeacherAccountName } from "./auth";
@@ -133,7 +127,7 @@ router.get("/school", (_req, res) => {
   res.json({ data: schoolProfile });
 });
 
-router.get("/dashboard", requireAuth, (req, res) => {
+router.get("/dashboard", requireAuth, read(({ moduleData }, req, res) => {
   const modules = visibleModules(req.user!.role);
 
   res.json({
@@ -167,13 +161,13 @@ router.get("/dashboard", requireAuth, (req, res) => {
       aiHighlights: moduleData.aiInsights
     }
   });
-});
+}));
 
 router.get("/modules", requireAuth, (req, res) => {
   res.json({ data: visibleModules(req.user!.role) });
 });
 
-router.get("/search", requireAuth, (req, res, next) => {
+router.get("/search", requireAuth, read(({ moduleData }, req, res, next) => {
   try {
     const q = String(req.query.q ?? "").trim();
     const role = req.user!.role;
@@ -190,9 +184,9 @@ router.get("/search", requireAuth, (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-router.get("/reports/:module", requireAuth, (req, res, next) => {
+router.get("/reports/:module", requireAuth, read(({ expenses, finance, moduleData, paymentTransactions }, req, res, next) => {
   try {
     const moduleKey = req.params.module as DemoModuleKey;
     const format = String(req.query.format ?? "json");
@@ -238,13 +232,13 @@ router.get("/reports/:module", requireAuth, (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-router.get("/finance/expenses", requireAuth, authorize(financeViewRoles), (_req, res) => {
+router.get("/finance/expenses", requireAuth, authorize(financeViewRoles), read(({ expenses }, _req, res) => {
   res.json({ data: expenses });
-});
+}));
 
-router.post("/finance/expenses", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
+router.post("/finance/expenses", requireAuth, authorize(["ACCOUNTANT"]), write(201, ({ auditLogs, expenses }, req) => {
   const { recordType, category, description, amount, vendor } = req.body ?? {};
   const numericAmount = Number(amount);
   if (!(["Expense", "Purchase"].includes(recordType)) || typeof category !== "string" || !category.trim() || typeof description !== "string" || !description.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -263,31 +257,31 @@ router.post("/finance/expenses", requireAuth, authorize(["ACCOUNTANT"]), (req, r
   };
   expenses.unshift(record);
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Submitted ${record.recordType.toLowerCase()} for approval`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
-  res.status(201).json({ data: record });
-});
+  return record;
+}));
 
-router.put("/finance/expenses/:id", requireAuth, (req, res, next) => {
+router.put("/finance/expenses/:id", requireAuth, write(200, ({ auditLogs, expenses }, req) => {
   const record = expenses.find((item) => item.id === req.params.id);
-  if (!record) return next(new ApiError(404, "Expense or purchase record not found"));
+  if (!record) throw new ApiError(404, "Expense or purchase record not found");
 
   if (req.user?.role === "ACCOUNTANT") {
-    if (record.status !== "Pending Approval") return next(new ApiError(409, "Only pending expense and purchase records can be edited"));
+    if (record.status !== "Pending Approval") throw new ApiError(409, "Only pending expense and purchase records can be edited");
     const { recordType, category, description, amount, vendor } = req.body ?? {};
     const numericAmount = Number(amount);
     if (!(["Expense", "Purchase"].includes(recordType)) || typeof category !== "string" || !category.trim() || typeof description !== "string" || !description.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
-      return next(new ApiError(400, "Expense or purchase type, category, description, and a positive amount are required"));
+      throw new ApiError(400, "Expense or purchase type, category, description, and a positive amount are required");
     }
     Object.assign(record, { recordType, category: category.trim(), description: description.trim(), amount: numericAmount, vendor: typeof vendor === "string" ? vendor.trim() : "", updatedAt: new Date().toISOString() });
     auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited pending ${String(record.recordType).toLowerCase()}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
-    return res.json({ data: record });
+    return record;
   }
 
   if (!req.user || !expenseApprovers.includes(req.user.role)) {
-    return next(new ApiError(403, "Only the Principal or Deputy Principal can approve expenses and purchases"));
+    throw new ApiError(403, "Only the Principal or Deputy Principal can approve expenses and purchases");
   }
-  if (record.status !== "Pending Approval") return next(new ApiError(409, "This expense or purchase has already been reviewed"));
+  if (record.status !== "Pending Approval") throw new ApiError(409, "This expense or purchase has already been reviewed");
   const { action, note } = req.body ?? {};
-  if (action !== "approve" && action !== "reject") return next(new ApiError(400, "Approval action must be approve or reject"));
+  if (action !== "approve" && action !== "reject") throw new ApiError(400, "Approval action must be approve or reject");
   Object.assign(record, {
     status: action === "approve" ? "Approved" : "Rejected",
     reviewedBy: req.user.name,
@@ -295,23 +289,23 @@ router.put("/finance/expenses/:id", requireAuth, (req, res, next) => {
     approvalNote: typeof note === "string" ? note.trim() : ""
   });
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user.name, action: `${action === "approve" ? "Approved" : "Rejected"} ${String(record.recordType).toLowerCase()}: ${String(record.description)}`, module: "Finance", timestamp: new Date().toISOString(), severity: action === "approve" ? "Info" : "Warning" });
-  return res.json({ data: record });
-});
+  return record;
+}));
 
-router.post("/finance/payments/mpesa/initiate", requireAuth, authorize(["ADMIN", "ACCOUNTANT", "PARENT"]), (req, res) => {
+router.post("/finance/payments/mpesa/initiate", requireAuth, authorize(["ADMIN", "ACCOUNTANT", "PARENT"]), write(202, ({ paymentRequests }, req) => {
   const { phone, amount, studentId } = req.body;
 
-  res.status(202).json({
-    data: {
-      checkoutRequestId: `demo-${nanoid(10)}`,
-      studentId,
-      phone,
-      amount,
-      provider: "M-Pesa",
-      status: "Integration-ready demo request accepted"
-    }
-  });
-});
+  const request = {
+    checkoutRequestId: `demo-${nanoid(10)}`,
+    studentId,
+    phone,
+    amount,
+    provider: "M-Pesa",
+    status: "Integration-ready demo request accepted"
+  };
+  paymentRequests.push(request);
+  return request;
+}));
 
 router.get("/realtime", (req, res, next) => {
   try {
@@ -339,7 +333,7 @@ router.get("/realtime", (req, res, next) => {
   }
 });
 
-router.get("/:module", requireAuth, (req, res, next) => {
+router.get("/:module", requireAuth, read(({ moduleData }, req, res, next) => {
   try {
     const moduleKey = req.params.module as DemoModuleKey;
     const records = moduleData[moduleKey];
@@ -362,16 +356,16 @@ router.get("/:module", requireAuth, (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
-router.post("/teachers", requireAuth, authorize(leadership), (req, res) => {
+router.post("/teachers", requireAuth, authorize(leadership), write(201, ({ auditLogs, teachers, users }, req) => {
   const { name, email, password } = req.body ?? {};
   const roleTitle = req.body?.roleTitle ?? req.body?.role;
   if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !/^\S+@\S+\.\S+$/.test(email) || typeof password !== "string" || password.length < 8 || typeof roleTitle !== "string" || !roleTitle.trim()) {
     throw new ApiError(400, "Name, valid email, a password of at least 8 characters, and staff title are required");
   }
 
-  const account = registerTeacherAccount(name, email, password);
+  const account = registerTeacherAccount(users, name, email, password);
   if (!account) throw new ApiError(409, "A user with this email already exists");
 
   const teacher = {
@@ -391,10 +385,10 @@ router.post("/teachers", requireAuth, authorize(leadership), (req, res) => {
 
   teachers.push(teacher);
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Onboarded teacher ${teacher.name}`, module: "Teachers", timestamp: new Date().toISOString(), severity: "Info" });
-  res.status(201).json({ data: teacher });
-});
+  return teacher;
+}));
 
-router.put("/teachers/:id", requireAuth, authorize(leadership), (req, res) => {
+router.put("/teachers/:id", requireAuth, authorize(leadership), write(200, ({ auditLogs, teachers, users }, req) => {
   const teacher = teachers.find((record) => record.id === req.params.id);
   if (!teacher) throw new ApiError(404, "Teacher not found");
   const { name, role, subjects, classes } = req.body ?? {};
@@ -403,15 +397,15 @@ router.put("/teachers/:id", requireAuth, authorize(leadership), (req, res) => {
   }
 
   teacher.name = name.trim();
-  updateTeacherAccountName("userId" in teacher && typeof teacher.userId === "string" ? teacher.userId : undefined, teacher.name);
+  updateTeacherAccountName(users, "userId" in teacher && typeof teacher.userId === "string" ? teacher.userId : undefined, teacher.name);
   teacher.role = role.trim();
   teacher.subjects = textList(subjects);
   teacher.classes = textList(classes);
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Updated teacher role or assignments for ${teacher.name}`, module: "Teachers", timestamp: new Date().toISOString(), severity: "Info" });
-  res.json({ data: teacher });
-});
+  return teacher;
+}));
 
-router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (req, res) => {
+router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), write(201, ({ auditLogs, finance, students }, req) => {
   if (
     typeof req.body?.name !== "string" ||
     !req.body.name.trim() ||
@@ -461,10 +455,10 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), (re
     severity: "Info"
   });
 
-  res.status(201).json({ data: student });
-});
+  return student;
+}));
 
-router.post("/attendance", requireAuth, authorize(teachingStaff), (req, res) => {
+router.post("/attendance", requireAuth, authorize(teachingStaff), write(201, ({ moduleData, students }, req) => {
   const { studentId, status, date, remarks } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   if (!student || !["Present", "Absent", "Late", "Excused"].includes(status) || typeof date !== "string") {
@@ -482,10 +476,10 @@ router.post("/attendance", requireAuth, authorize(teachingStaff), (req, res) => 
     recordedBy: req.user!.name
   };
   (moduleData.attendance as unknown[]).unshift(record);
-  res.status(201).json({ data: record });
-});
+  return record;
+}));
 
-router.put("/attendance/:id", requireAuth, authorize(teachingStaff), (req, res) => {
+router.put("/attendance/:id", requireAuth, authorize(teachingStaff), write(200, ({ moduleData }, req) => {
   const record = (moduleData.attendance as Array<Record<string, unknown>>).find((item) => item.id === req.params.id);
   const { status, date, remarks } = req.body ?? {};
   if (!record) throw new ApiError(404, "Attendance record not found");
@@ -493,10 +487,10 @@ router.put("/attendance/:id", requireAuth, authorize(teachingStaff), (req, res) 
     throw new ApiError(400, "A valid date and attendance status are required");
   }
   Object.assign(record, { status, date, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
-  res.json({ data: record });
-});
+  return record;
+}));
 
-router.post("/academics", requireAuth, authorize(teachingStaff), (req, res) => {
+router.post("/academics", requireAuth, authorize(teachingStaff), write(201, ({ moduleData, students }, req) => {
   const { studentId, subject, assessment, score, remarks } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   const numericScore = Number(score);
@@ -516,10 +510,10 @@ router.post("/academics", requireAuth, authorize(teachingStaff), (req, res) => {
     recordedBy: req.user!.name
   };
   (moduleData.academics as unknown[]).unshift(record);
-  res.status(201).json({ data: record });
-});
+  return record;
+}));
 
-router.put("/academics/:id", requireAuth, authorize(teachingStaff), (req, res) => {
+router.put("/academics/:id", requireAuth, authorize(teachingStaff), write(200, ({ moduleData }, req) => {
   const record = (moduleData.academics as Array<Record<string, unknown>>).find((item) => item.id === req.params.id);
   const { subject, assessment, score, remarks } = req.body ?? {};
   const numericScore = Number(score);
@@ -528,14 +522,14 @@ router.put("/academics/:id", requireAuth, authorize(teachingStaff), (req, res) =
     throw new ApiError(400, "Subject, assessment, and a score between 0 and 100 are required");
   }
   Object.assign(record, { subject: subject.trim(), item: assessment.trim(), score: numericScore, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
-  res.json({ data: record });
-});
+  return record;
+}));
 
-router.get("/finance/payments", requireAuth, authorize(financeViewRoles), (_req, res) => {
+router.get("/finance/payments", requireAuth, authorize(financeViewRoles), read(({ paymentTransactions }, _req, res) => {
   res.json({ data: paymentTransactions });
-});
+}));
 
-router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
+router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), write(201, ({ auditLogs, finance, paymentTransactions, students }, req) => {
   const { studentId, amount, method, reference } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   const account = finance.find((record) => record.studentId === studentId);
@@ -560,10 +554,10 @@ router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), (req, r
   account.lastReceipt = payment.reference;
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Recorded fee payment ${payment.reference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
-  res.status(201).json({ data: payment });
-});
+  return payment;
+}));
 
-router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), (req, res) => {
+router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), write(200, ({ auditLogs, finance, paymentTransactions, students }, req) => {
   const payment = paymentTransactions.find((record) => record.id === req.params.id);
   const { amount, method, reference } = req.body ?? {};
   const numericAmount = Number(amount);
@@ -582,10 +576,10 @@ router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), (req
   account.lastReceipt = nextReference;
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited fee payment ${nextReference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
-  res.json({ data: payment });
-});
+  return payment;
+}));
 
-router.get("/finance/summary/balances", requireAuth, authorize(financeViewRoles), (_req, res) => {
+router.get("/finance/summary/balances", requireAuth, authorize(financeViewRoles), read(({ finance }, _req, res) => {
   const totalOutstanding = finance.reduce((sum, item) => sum + item.balance, 0);
   const totalBilled = finance.reduce((sum, item) => sum + item.billed, 0);
   const totalPaid = finance.reduce((sum, item) => sum + item.paid, 0);
@@ -598,6 +592,6 @@ router.get("/finance/summary/balances", requireAuth, authorize(financeViewRoles)
       collectionRate: Math.round((totalPaid / totalBilled) * 100)
     }
   });
-});
+}));
 
 export { router as modulesRouter };

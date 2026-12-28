@@ -27,10 +27,6 @@ Returns the current authenticated user.
 
 Parent and student demo users include `linkedStudentId`; portal-facing module data is scoped to that linked student.
 
-### GET `/api/auth/demo-users`
-
-Returns demo users without passwords.
-
 ## Dashboard
 
 ### GET `/api/dashboard`

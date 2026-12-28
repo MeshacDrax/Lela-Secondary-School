@@ -14,7 +14,9 @@
     "build": "npm --workspaces --if-present run build",
     "lint": "npm --workspaces --if-present run lint",
     "seed": "npm --workspace @lela/api run seed",
-    "prisma:generate": "npm --workspace @lela/api run prisma:generate"
+    "prisma:generate": "npm --workspace @lela/api run prisma:generate",
+    "predev": "npm run build -w @lela/shared",
+    "prebuild": "npm run build -w @lela/shared"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

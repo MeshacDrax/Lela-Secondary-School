@@ -37,7 +37,8 @@ jobs:
           npm --workspace @lela/web run build
         env:
           VITE_BASE_PATH: /Lela-Secondary-School/
-          VITE_API_BASE_URL: ""
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_OFFLINE_DEMO: "true"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

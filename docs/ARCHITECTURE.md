@@ -15,13 +15,13 @@ The project is organized as an npm workspace:
 2. The API validates credentials and returns a JWT.
 3. The frontend stores the session locally for the demo and sends `Authorization: Bearer <jwt>` on protected calls.
 4. RBAC middleware checks the signed-in role against each module.
-5. Module data is served from seeded demo records.
+5. Module data is read from PostgreSQL.
 6. Reports are downloaded from API export endpoints.
 7. Notifications can arrive through the SSE stream.
 
 ## Production Data Layer
 
-The demo API uses in-memory records for fast local exploration. The production path should move reads and writes into repository services backed by Prisma:
+The API uses PostgreSQL JSONB collections. A future normalized schema could split the following services.
 
 - `StudentRepository`
 - `StaffRepository`
