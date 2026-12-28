@@ -1,4 +1,4 @@
-import { initialize } from "./data/database";
+import { initialize, accounts } from "./data/database";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -20,7 +20,13 @@ app.use(
 app.use(express.json({ limit: "2mb" }));
 app.use(morgan(":method :status :response-time ms"));
 
-app.get("/health", (_req, res) => {
+app.get("/health", async (_req, res) => {
+  res.set("Cache-Control","no-store");
+  try {
+    if (!(await accounts()).some(account=>account.role==="ADMIN")) throw Error();
+  } catch {
+    return res.status(503).json({ status:"unavailable" });
+  }
   res.json({
     status: "ok",
     service: "lela-secondary-school-api",

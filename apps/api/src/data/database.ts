@@ -8,6 +8,11 @@ import * as seed from "./demoData";
 
 if (!env.DATABASE_URL) throw new Error("Set DATABASE_URL before starting the API");
 const url = new URL(env.DATABASE_URL);
+if (url.hostname.endsWith(".neon.tech")) {
+  // Postgres.js sends unrecognized query parameters as server settings.
+  url.searchParams.delete("channel_binding");
+  url.searchParams.set("sslmode", "verify-full");
+}
 if (url.searchParams.get("schema") === "public") url.searchParams.delete("schema");
 const sql = postgres(url.toString(), { max: 3, idle_timeout: 15, prepare: false, connect_timeout: 12 });
 export type Account = Omit<seed.DemoUser, "password"> & { passwordHash: string };
