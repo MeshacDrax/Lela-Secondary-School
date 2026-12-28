@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import type { NextFunction, Request, Response } from "express";
 
 export class ApiError extends Error {
@@ -15,6 +16,7 @@ export function notFound(req: Request, _res: Response, next: NextFunction) {
 }
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  if(err instanceof ZodError) { res.status(400).json({error:{message:err.issues[0]?.message??"Invalid input"}});return; }
   const error = err instanceof ApiError ? err : new ApiError(500, "Unexpected server error");
 
   if (!(err instanceof ApiError)) {

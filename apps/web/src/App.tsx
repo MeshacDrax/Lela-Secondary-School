@@ -1,3 +1,5 @@
+import Accounts from "./Accounts";
+import {rolePermissions, type Permission} from "@lela/shared";
 import SchoolTools from "./SchoolTools";
 import { useEffect, useMemo, useState } from "react";
 import type { AuthUser, Role } from "@lela/shared";
@@ -276,7 +278,7 @@ export default function App() {
   }, [token, activeModule, revision]);
 
   useEffect(() => {
-    if (!token || activeModule === "dashboard") {
+    if (!token || activeModule === "dashboard" || activeModule === "accounts") {
       return;
     }
 
@@ -341,6 +343,17 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [token,activeModule]);
+
+  useEffect(()=>{
+    function expired(event:Event){
+      if(token && (event as CustomEvent).detail===token){
+        handleLogout();
+        setLoginError("Your session has expired or access has changed. Sign in again.");
+      }
+    }
+    window.addEventListener("lela-session-ended",expired);
+    return ()=>window.removeEventListener("lela-session-ended",expired);
+  },[token]);
 
   const selectedModule = useMemo(
     () => dashboard.modules.find((module) => module.key === activeModule),
@@ -585,6 +598,9 @@ export default function App() {
     return <LoginScreen error={loginError} onLogin={handleLogin} theme={theme} setTheme={setTheme} />;
   }
 
+  const permissions=user.permissions??rolePermissions(user.role);
+  const canEdit=permissions.includes(activeModule as Permission);
+  const admin=user.role==="ADMIN"&&!token.startsWith("offline-");
   return (
     <div className="app-shell">
       <div className="workspace">
@@ -606,6 +622,7 @@ export default function App() {
           >
             Home
           </button>
+          {admin&&<button className={activeModule==="accounts"?"nav-item active":"nav-item"} onClick={()=>{setQuery("");setActiveModule("accounts")}}><ShieldCheck size={18}/>User accounts</button>}
           {dashboard.modules.map((module) => {
             const Icon = iconMap[module.icon] ?? Boxes;
             return (
@@ -625,7 +642,7 @@ export default function App() {
         <div className="topbar">
           <div className="page-heading">
             <p className="eyebrow">Lela Secondary School</p>
-            <h1>{activeModule === "dashboard" ? "Home" : selectedModule?.label}</h1>
+            <h1>{activeModule === "dashboard" ? "Home" : activeModule==="accounts"?"User accounts":selectedModule?.label}</h1>
           </div>
           <div className="topbar-actions">
             <div className="notice-pill">
@@ -651,18 +668,18 @@ export default function App() {
 
         <main>
           {token.startsWith("offline-") && <p role="status">Offline demo · Changes stay in this browser only.</p>}
-          {activeModule === "dashboard" ? (
+          {admin && activeModule==="accounts"? <Accounts me={user.id} token={token} students={studentDirectory} logout={handleLogout}/> : activeModule === "dashboard" ? (
             <DashboardView data={dashboard} navigate={key=>{setRecords([]);setQuery("");setActiveModule(key)}} />
           ) : (
-            <ModuleView key={activeModule}
-              tools={(!query || activeModule!=="attendance") && <SchoolTools area={activeModule} rows={records} students={studentDirectory} role={user.role} token={token} reload={()=>refresh(n=>n+1)}/>}
+            <ModuleView key={activeModule} canEdit={canEdit} canExport={permissions.includes("reports")}
+              tools={(!query || activeModule!=="attendance") && <SchoolTools canEdit={canEdit} area={activeModule} rows={records} students={studentDirectory} role={user.role} token={token} reload={()=>refresh(n=>n+1)}/>}
               module={selectedModule}
               records={records}
               query={query}
               loading={loading}
               onQuery={setQuery}
               onExport={handleExport}
-              canAdmitStudents={activeModule === "students" && ["ADMIN", "PRINCIPAL", "TEACHER"].includes(user.role)}
+              canAdmitStudents={canEdit && activeModule === "students" && ["ADMIN", "PRINCIPAL", "TEACHER"].includes(user.role)}
               onAdmitStudent={handleStudentAdmission}
               userRole={user.role}
               students={studentDirectory}
@@ -785,6 +802,7 @@ function DashboardView({ data, navigate }: { data: DashboardData; navigate:(key:
 }
 
 function ModuleView({
+  canEdit,canExport,
   tools,
   module,
   records,
@@ -801,6 +819,7 @@ function ModuleView({
   onWorkflow,
   onExpenseDecision
 }: {
+  canEdit:boolean; canExport:boolean;
   tools: React.ReactNode;
   module?: ModuleItem;
   records: RecordRow[];
@@ -842,11 +861,11 @@ function ModuleView({
     return Object.keys(first).filter((key) => key !== "id").slice(0, 8);
   }, [records]);
   const Icon = module ? iconMap[module.icon] ?? Boxes : Boxes;
-  const canManageTeachers = userRole === "ADMIN" || userRole === "PRINCIPAL";
-  const canTeach = canManageTeachers || userRole === "TEACHER";
-  const canManagePayments = userRole === "ACCOUNTANT";
+  const canManageTeachers = canEdit && ["ADMIN","PRINCIPAL"].includes(userRole);
+  const canTeach = canEdit && (canManageTeachers || userRole === "TEACHER");
+  const canManagePayments = canEdit && userRole === "ACCOUNTANT";
   const canViewFinance = ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(userRole);
-  const canApproveExpenses = userRole === "PRINCIPAL" || userRole === "DEPUTY_PRINCIPAL";
+  const canApproveExpenses = canEdit && ["PRINCIPAL","DEPUTY_PRINCIPAL"].includes(userRole);
   const workflowAction = module?.key === "teachers" && canManageTeachers
     ? { kind: "teacher" as const, label: "Add Teacher" }
     : module?.key === "attendance" && canTeach
@@ -873,7 +892,7 @@ function ModuleView({
           <Search size={18} />
           <input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search records" />
         </div>
-        <button className="secondary-button" type="button" onClick={() => void exportRecords("excel")}>
+        {canExport&&<><button className="secondary-button" type="button" onClick={() => void exportRecords("excel")}>
           <FileSpreadsheet size={17} />
           Excel
         </button>
@@ -881,6 +900,7 @@ function ModuleView({
           <Download size={17} />
           PDF
         </button>
+        </>}
         {canAdmitStudents ? (
           <button className="primary-button admission-button" type="button" onClick={() => setAdmissionOpen(true)}>
             Admit Student

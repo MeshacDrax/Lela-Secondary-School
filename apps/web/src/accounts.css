@@ -1,0 +1,81 @@
+.accounts {
+  padding: clamp(16px, 3vw, 32px);
+  min-width: 0;
+}
+.accounts h2 {
+  margin: 4px 0;
+}
+.account-bar,
+.account-actions,
+.account-enable,
+.accounts fieldset label {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.account-bar {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.accounts article {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.6fr) 1fr 0.65fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-role,
+.accounts select {
+  text-transform: capitalize;
+}
+.accounts small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.accounts form {
+  display: grid;
+  gap: 14px;
+  max-width: 610px;
+}
+.accounts input:not([type="checkbox"]),
+.accounts select,
+.accounts fieldset {
+  display: block;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.accounts form input:not([type="checkbox"]),
+.accounts select {
+  width: 100%;
+  margin-top: 6px;
+}
+.accounts fieldset label {
+  margin: 12px 0;
+}
+.accounts input[type="checkbox"] {
+  accent-color: var(--green);
+  width: 18px;
+  height: 18px;
+}
+.accounts [role="status"] {
+  background: var(--green-soft);
+  padding: 12px;
+  border-radius: 10px;
+}
+@media (max-width: 960px) {
+  .accounts article {
+    grid-template-columns: 1fr auto;
+  }
+  .accounts article > div {
+    grid-column: 1/-1;
+  }
+}

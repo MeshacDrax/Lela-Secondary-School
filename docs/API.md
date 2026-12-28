@@ -149,3 +149,16 @@ Events:
 ### GET `/health`
 
 Returns API status and timestamp.
+
+## Administrator accounts
+
+Only administrators may use these endpoints. Account listing excludes passwords and hashes.
+
+- GET `/api/accounts` returns profiles, effective permissions, disabled status and version numbers.
+- POST `/api/accounts` accepts name, email, role, password, optional permissions, disabled status and a linkedStudentId for family accounts.
+- PUT `/api/accounts/:id` takes the complete profile and current version. Disabling preserves school records. Administrators cannot disable or change their own role.
+- PUT `/api/accounts/:id/password` takes password and version. Include current when changing your own password.
+
+Passwords require 12 characters minimum and at most 72 UTF-8 bytes. Share new passwords privately. Saving access changes or resetting a password revokes the affected user's existing sessions. A stale version returns 409.
+
+The role determines record visibility and the maximum allowed actions. Permissions restrict student, teacher, attendance, academic and financial writes and report downloads within that role. Account management is inherent to ADMIN. The download restriction does not prevent printing visible records. Parent and student accounts require a student link.

@@ -17,6 +17,7 @@ export async function apiRequest<T>(path: string, token?: string, init: RequestI
     }
   });
 
+  if (response.status===401 && token) window.dispatchEvent(new CustomEvent("lela-session-ended",{detail:token}));
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new Error(payload?.error?.message ?? `Request failed with status ${response.status}`);
@@ -122,6 +123,7 @@ export async function downloadApiFile(path: string, token: string, fallbackFilen
     }
   });
 
+  if (response.status===401 && token) window.dispatchEvent(new CustomEvent("lela-session-ended",{detail:token}));
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new Error(payload?.error?.message ?? `Report download failed (${response.status})`);

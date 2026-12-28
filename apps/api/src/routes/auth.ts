@@ -1,3 +1,4 @@
+import { rolePermissions } from "@lela/shared";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { Router } from "express";
@@ -17,6 +18,7 @@ const loginSchema = z.object({
 function toAuthUser(user: Account): AuthUser {
   return {
     id: user.id,
+    version:user.version??0,permissions:user.permissions??rolePermissions(user.role),
     linkedStudentId: user.linkedStudentId,
     name: user.name,
     email: user.email,
@@ -44,7 +46,7 @@ export function registerTeacherAccount(users: Account[], name: string, email: st
 export function updateTeacherAccountName(users: Account[], userId: string | undefined, name: string) {
   if (!userId) return;
   const user = users.find((candidate) => candidate.id === userId);
-  if (!user) return;
+  if (!user || user.role !== "TEACHER") return;
   user.name = name.trim();
   user.avatarInitials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
 }
@@ -54,7 +56,7 @@ router.post("/login", async (req, res, next) => {
     const credentials = loginSchema.parse(req.body);
     const user = (await accounts()).find((candidate) => candidate.email.toLowerCase() === credentials.email.toLowerCase());
 
-    if (!user || !(await bcrypt.compare(credentials.password, user.passwordHash))) {
+    if (!user || user.disabled || !(await bcrypt.compare(credentials.password, user.passwordHash))) {
       throw new ApiError(401, "Invalid email or password");
     }
 

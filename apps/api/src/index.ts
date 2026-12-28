@@ -1,3 +1,4 @@
+import accountRouter from "./routes/accounts";
 import { initialize, accounts } from "./data/database";
 import cors from "cors";
 import express from "express";
@@ -35,6 +36,7 @@ app.get("/health", async (_req, res) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/accounts", accountRouter);
 app.use("/api", modulesRouter);
 app.use(notFound);
 app.use(errorHandler);

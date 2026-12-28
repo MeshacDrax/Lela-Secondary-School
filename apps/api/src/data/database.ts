@@ -1,3 +1,4 @@
+import { ApiError } from "../middleware/error";
 import { prepareView } from "./views";
 import postgres from "postgres";
 import { z } from "zod";
@@ -15,7 +16,7 @@ if (url.hostname.endsWith(".neon.tech")) {
 }
 if (url.searchParams.get("schema") === "public") url.searchParams.delete("schema");
 const sql = postgres(url.toString(), { max: 3, idle_timeout: 15, prepare: false, connect_timeout: 12 });
-export type Account = Omit<seed.DemoUser, "password"> & { passwordHash: string };
+export type Account = Omit<seed.DemoUser, "password"> & { passwordHash: string; disabled?: boolean; version?: number; permissions?: import("@lela/shared").Permission[] };
 const initial = {
   ...seed.moduleData, students: seed.students, teachers: seed.teachers,
   finance: seed.finance, auditLogs: seed.auditLogs, expenses: seed.expenses,
@@ -89,6 +90,8 @@ export function write(status: number, change: (school: School, req: Request) => 
     try {
       const data = await sql.begin(async tx => {
         const school = await snapshot(tx, true);
+        const actor = school.users.find(u=>u.id===req.user?.id);
+        if (!actor || actor.disabled || (actor.version??0)!==(req.user?.version??0)) throw new ApiError(401,"Session expired. Sign in again.");
         const keys = Object.keys(initial) as (keyof Collections)[];
         const before = keys.map(key => JSON.stringify(school[key]));
         const result = change(school, req);

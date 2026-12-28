@@ -298,14 +298,14 @@ router.post("/finance/payments/mpesa/initiate", requireAuth, authorize(["ADMIN",
   return request;
 }));
 
-router.get("/realtime", (req, res, next) => {
+router.get("/realtime", async (req, res, next) => {
   try {
     const token = String(req.query.token ?? "");
     if (!token) {
       throw new ApiError(401, "Realtime stream requires token query parameter");
     }
 
-    verifyToken(token);
+    await verifyToken(token);
 
     res.writeHead(200, {
       "Content-Type": "text/event-stream",

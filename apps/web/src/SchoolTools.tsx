@@ -12,6 +12,7 @@ const day = () =>
 const statuses = ["Present", "Late", "Absent", "Excused"];
 
 export default function SchoolTools({
+  canEdit,
   area,
   rows,
   students,
@@ -19,6 +20,7 @@ export default function SchoolTools({
   token,
   reload,
 }: {
+  canEdit:boolean;
   area: string;
   rows: Row[];
   students: Row[];
@@ -33,7 +35,7 @@ export default function SchoolTools({
   const [busy, setBusy] = useState(false);
   const leadership = ["ADMIN", "PRINCIPAL"].includes(role);
   const teach = leadership || role === "TEACHER";
-  const online = !token.startsWith("offline-");
+  const online = canEdit && !token.startsWith("offline-");
   async function save(path: string, body: Row, method = "PUT") {
     setBusy(true);
     setFeedback("");
@@ -336,7 +338,7 @@ export default function SchoolTools({
               <span>{list(t.classes).join(", ") || "Unassigned"}</span>
             </div>
           ))}
-        {leadership && (
+        {canEdit && leadership && (
           <small>
             Open a teacher in the directory below to edit assignments.
           </small>
@@ -407,7 +409,7 @@ export default function SchoolTools({
       </section>
     );
   }
-  if (area === "portal" && online)
+  if (area === "portal" && !token.startsWith("offline-"))
     return (
       <section className="panel school-tools">
         <h3>Family updates</h3>
