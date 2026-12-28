@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --ignore-scripts",
+  "buildCommand": "npm run build -w @lela/shared && npm run build -w @lela/api",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

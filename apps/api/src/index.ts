@@ -8,7 +8,7 @@ import { authRouter } from "./routes/auth";
 import { modulesRouter } from "./routes/modules";
 import { errorHandler, notFound } from "./middleware/error";
 
-const app = express();
+export const app = express();
 
 app.use(helmet());
 app.use(
@@ -18,7 +18,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: "2mb" }));
-app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+app.use(morgan(env.NODE_ENV === "production" ? ":method :status :response-time ms" : "dev"));
 
 app.get("/health", (_req, res) => {
   res.json({
@@ -33,6 +33,17 @@ app.use("/api", modulesRouter);
 app.use(notFound);
 app.use(errorHandler);
 
-initialize().then(() => app.listen(env.PORT, () => {
-  console.log(`Lela Secondary School API running on http://localhost:${env.PORT}`);
-})).catch(error => { console.error(error.message); process.exit(1); });
+let startup: Promise<void> | undefined;
+export function ready() {
+  startup ??= initialize().catch(error => {
+    startup = undefined;
+    throw error;
+  });
+  return startup;
+}
+
+if (require.main === module) {
+  ready().then(() => app.listen(env.PORT, () => {
+    console.log(`Lela Secondary School API running on http://localhost:${env.PORT}`);
+  })).catch(error => { console.error(error.message); process.exit(1); });
+}
