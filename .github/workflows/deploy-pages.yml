@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     env:
-      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://lela-secondary-school-api-mdp-rints.vercel.app' }}
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://lela-secondary-school-api.vercel.app' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

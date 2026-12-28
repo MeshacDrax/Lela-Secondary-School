@@ -1,6 +1,16 @@
 {
   "framework": null,
   "installCommand": "npm ci --ignore-scripts",
-  "buildCommand": "npm run build -w @lela/shared && npm run build -w @lela/api",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+  "buildCommand": "npm run build -w @lela/shared && npm run build -w @lela/api && node_modules/.bin/esbuild apps/api/dist/index.js --bundle --platform=node --format=cjs --outfile=apps/api/dist/server.cjs",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "apps/api/dist/server.cjs"
+    }
+  }
 }
