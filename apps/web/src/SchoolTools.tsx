@@ -50,6 +50,31 @@ export default function SchoolTools({
     }
   }
   const message = <p role="status">{busy ? "Saving…" : feedback}</p>;
+  if(area==="timetable" && online && leadership) {
+    const current=rows.find(row=>row.id===choice);
+    const [start,end]=str(current?.period).split(" - ");
+    return <section className="school-tools">
+      <h3>Timetable</h3>
+      <label>Lesson<select value={choice} onChange={e=>choose(e.target.value)}>
+        <option value="">New lesson</option>
+        {rows.map(r=><option key={str(r.id)} value={str(r.id)}>{[r.day,r.period,r.className,r.subject].join(" · ")}</option>)}
+      </select></label>
+      <form key={str(current?.id)} onSubmit={e=>{
+        e.preventDefault();
+        const body=Object.fromEntries(new FormData(e.currentTarget));
+        void save("/api/timetable"+(current?"/"+current.id:""),body,current?"PUT":"POST");
+      }}>
+        <label>Day<select name="day" defaultValue={str(current?.day)||"Monday"}>
+          {["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(d=><option key={d}>{d}</option>)}
+        </select></label>
+        <label>Start<input required name="start" type="time" defaultValue={start}/></label>
+        <label>End<input required name="end" type="time" defaultValue={end}/></label>
+        {["className","subject","teacher","room"].map(k=><label key={k}>{k==="className"?"Class":k[0].toUpperCase()+k.slice(1)}
+          <input required maxLength={100} name={k} defaultValue={str(current?.[k])}/></label>)}
+        <button className="primary-button" disabled={busy}>{current?"Update":"Add"} lesson</button>
+      </form>{message}
+    </section>;
+  }
   const print = (
     <button className="secondary-button" onClick={() => window.print()}>
       Print / Save PDF

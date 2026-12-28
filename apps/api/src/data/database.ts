@@ -18,7 +18,7 @@ if (url.searchParams.get("schema") === "public") url.searchParams.delete("schema
 const sql = postgres(url.toString(), { max: 3, idle_timeout: 15, prepare: false, connect_timeout: 12 });
 export type Account = Omit<seed.DemoUser, "password"> & { passwordHash: string; disabled?: boolean; version?: number; permissions?: import("@lela/shared").Permission[] };
 const initial = {
-  ...seed.moduleData, students: seed.students, teachers: seed.teachers,
+  ...seed.moduleData, timetable: seed.timetable, students: seed.students, teachers: seed.teachers,
   finance: seed.finance, auditLogs: seed.auditLogs, expenses: seed.expenses,
   paymentTransactions: seed.paymentTransactions, users: [] as Account[],
   paymentRequests: [] as Record<string, unknown>[]

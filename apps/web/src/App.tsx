@@ -4,6 +4,7 @@ import SchoolTools from "./SchoolTools";
 import { useEffect, useMemo, useState } from "react";
 import type { AuthUser, Role } from "@lela/shared";
 import {
+  Menu, Home,
   BedDouble,
   Bell,
   BookOpenCheck,
@@ -68,6 +69,7 @@ const iconMap: Record<string, LucideIcon> = {
   MessagesSquare,
   LibraryBig,
   Boxes,
+  Menu, Home,
   BedDouble,
   Bus,
   Sparkles,
@@ -254,6 +256,13 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(stored?.user ?? null);
   const [dashboard, setDashboard] = useState<DashboardData>(offlineDemo ? fallbackDashboard : {...fallbackDashboard, metrics: [], modules: []});
   const [revision,refresh] = useState(0);
+  const [menuOpen,setMenuOpen]=useState(false);
+  useEffect(()=>{
+    if(!menuOpen) return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape") setMenuOpen(false)};
+    document.addEventListener("keydown",escape);
+    return ()=>document.removeEventListener("keydown",escape);
+  },[menuOpen]);
   const [activeModule, setActiveModule] = useState("dashboard");
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>([]);
@@ -603,24 +612,24 @@ export default function App() {
   const admin=user.role==="ADMIN"&&!token.startsWith("offline-");
   return (
     <div className="app-shell">
-      <div className="workspace">
-        <header className="site-header">
+      {menuOpen && <button className="menu-shade" aria-label="Close menu" onClick={()=>setMenuOpen(false)}/>}
+      <aside id="sidebar" className={menuOpen?"sidebar sidebar-open":"sidebar"}>
         <div className="brand-block">
           <img className="crest" src={`${import.meta.env.BASE_URL}lela-school-logo.webp`} alt="Lela Secondary School logo" />
           <div>
             <strong>Lela Secondary School</strong>
-            <span>{dashboard.school.currentTerm} · {dashboard.school.academicYear}</span>
+
           </div>
         </div>
 
-        <nav className="module-nav" aria-label="Main navigation">
+        <nav onClick={()=>setMenuOpen(false)} className="module-nav" aria-label="Main navigation">
           <button
             className={activeModule === "dashboard" ? "nav-item active" : "nav-item"}
             onClick={() => {
               setActiveModule("dashboard");
             }}
           >
-            Home
+            <Home size={18}/> Home
           </button>
           {admin&&<button className={activeModule==="accounts"?"nav-item active":"nav-item"} onClick={()=>{setQuery("");setActiveModule("accounts")}}><ShieldCheck size={18}/>User accounts</button>}
           {dashboard.modules.map((module) => {
@@ -639,7 +648,11 @@ export default function App() {
             );
           })}
         </nav>
+      </aside>
+      <div className="workspace">
+        <header className="site-header">
         <div className="topbar">
+          <button className="icon-button mobile-only" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="sidebar" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button>
           <div className="page-heading">
             <p className="eyebrow">Lela Secondary School</p>
             <h1>{activeModule === "dashboard" ? "Home" : activeModule==="accounts"?"User accounts":selectedModule?.label}</h1>
@@ -671,7 +684,10 @@ export default function App() {
           {admin && activeModule==="accounts"? <Accounts me={user.id} token={token} students={studentDirectory} logout={handleLogout}/> : activeModule === "dashboard" ? (
             <DashboardView data={dashboard} navigate={key=>{setRecords([]);setQuery("");setActiveModule(key)}} />
           ) : (
-            <ModuleView key={activeModule} canEdit={canEdit} canExport={permissions.includes("reports")}
+            <ModuleView key={activeModule} remove={token.startsWith("offline-")?undefined:async path=>{
+              await apiRequest("/api/"+path,token,{method:"DELETE"});
+              refresh(n=>n+1);
+            }} canEdit={canEdit} canExport={permissions.includes("reports")}
               tools={(!query || activeModule!=="attendance") && <SchoolTools canEdit={canEdit} area={activeModule} rows={records} students={studentDirectory} role={user.role} token={token} reload={()=>refresh(n=>n+1)}/>}
               module={selectedModule}
               records={records}
@@ -727,11 +743,6 @@ function LoginScreen({
           <img className="large-crest" src={`${import.meta.env.BASE_URL}lela-school-logo.webp`} alt="Lela Secondary School logo" />
           <p className="eyebrow">Secure School Management</p>
           <h1>Lela Secondary School</h1>
-          {(offlineDemo || import.meta.env.DEV) && <div className="login-stats">
-            <span>1,284 Students</span>
-            <span>87 Staff</span>
-            <span>3 Campuses</span>
-          </div>}
         </div>
 
         <form className="login-card" onSubmit={submit}>
@@ -802,6 +813,7 @@ function DashboardView({ data, navigate }: { data: DashboardData; navigate:(key:
 }
 
 function ModuleView({
+  remove,
   canEdit,canExport,
   tools,
   module,
@@ -819,6 +831,7 @@ function ModuleView({
   onWorkflow,
   onExpenseDecision
 }: {
+  remove?:(path:string)=>Promise<void>;
   canEdit:boolean; canExport:boolean;
   tools: React.ReactNode;
   module?: ModuleItem;
@@ -866,6 +879,17 @@ function ModuleView({
   const canManagePayments = canEdit && userRole === "ACCOUNTANT";
   const canViewFinance = ["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(userRole);
   const canApproveExpenses = canEdit && ["PRINCIPAL","DEPUTY_PRINCIPAL"].includes(userRole);
+  function deletion(path:string,row:RecordRow) {
+    if(!remove || !canEdit || !(path.startsWith("finance/") ? canManagePayments :
+      userRole==="ADMIN" && ["students","teachers","attendance","academics","timetable"].includes(path))) return null;
+    const label=[row.name,row.student,row.subject,row.date,row.reference,row.description,row.amount].filter(Boolean).join(" · ");
+    return <button className="row-action delete-action" onClick={async()=>{
+      const detail=path==="teachers"?" This also removes the linked teacher login.":path==="finance/payments"?" This reverses the payment.":"";
+      if(!window.confirm("Permanently delete "+label+"?"+detail)) return;
+      try { await remove(path+"/"+encodeURIComponent(String(row.id))); setSelectedRecord(null); }
+      catch(e){window.alert(e instanceof Error?e.message:"Unable to delete record")}
+    }}>Delete</button>
+  }
   const workflowAction = module?.key === "teachers" && canManageTeachers
     ? { kind: "teacher" as const, label: "Add Teacher" }
     : module?.key === "attendance" && canTeach
@@ -958,6 +982,7 @@ function ModuleView({
                       <button className="row-action" type="button" onClick={() => setSelectedRecord(record)}>
                         Open
                       </button>
+                      {deletion(module?.key??"",record)}
                     </td>
                   </tr>
                 ))}
@@ -986,6 +1011,7 @@ function ModuleView({
                     <td>{formatCell("status", payment.status)}</td>
                     <td className="row-actions-cell">
                       <button className="row-action" type="button" onClick={() => printPaymentReceipt(payment)}>Print receipt</button>
+                      {deletion("finance/payments",payment)}
                       {canManagePayments ? <button className="row-action" type="button" onClick={() => setWorkflow({ kind: "payment", record: payment })}>Edit</button> : null}
                     </td>
                   </tr>
@@ -1016,6 +1042,7 @@ function ModuleView({
                     <td>{String(expense.recordedBy ?? "")}</td>
                     <td>{formatCell("status", expense.status)}</td>
                     <td className="row-actions-cell">
+                      {pending && deletion("finance/expenses",expense)}
                       {canManagePayments && pending ? <button className="row-action" type="button" onClick={() => setWorkflow({ kind: "expense", record: expense })}>Edit</button> : null}
                       {canApproveExpenses && pending ? <>
                         <button className="row-action approve-action" type="button" onClick={() => void onExpenseDecision(expense, "approve")}>Approve</button>

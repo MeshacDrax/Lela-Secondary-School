@@ -622,7 +622,7 @@ router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), writ
   Object.assign(payment, { amount: numericAmount, method: method.trim(), reference: nextReference, updatedBy: req.user!.name });
   account.paid += numericAmount - previousAmount;
   account.balance = Math.max(account.billed - account.paid, 0);
-  account.lastReceipt = paymentTransactions.find(p=>p.studentId===payment.studentId)?.reference ?? nextReference;
+  account.lastReceipt = String(paymentTransactions.find(p=>p.studentId===payment.studentId)?.reference ?? nextReference);
   Object.assign(account,{credit:Math.max(0,account.paid-account.billed)});
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited fee payment ${nextReference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
@@ -708,7 +708,7 @@ for (const [path,key] of Object.entries(deletions)) {
         f.balance=Math.max(0,f.billed-f.paid);
         Object.assign(f,{credit:Math.max(0,f.paid-f.billed)});
         student.feeBalance=f.balance;
-        f.lastReceipt=s.paymentTransactions.find(p=>p.studentId===row.studentId && p.id!==id)?.reference ?? "—";
+        f.lastReceipt=String(s.paymentTransactions.find(p=>p.studentId===row.studentId && p.id!==id)?.reference ?? "—");
       }
       rows.splice(index,1);
       s.auditLogs.unshift({id:nanoid(),actor:req.user!.name,module:key,action:"Deleted "+id+
