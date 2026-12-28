@@ -12,5 +12,11 @@
     "api/index.js": {
       "includeFiles": "apps/api/dist/server.cjs"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/offsite-backup",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }

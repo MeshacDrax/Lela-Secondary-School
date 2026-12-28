@@ -108,3 +108,15 @@ export function write(status: number, change: (school: School, req: Request) => 
     } catch (error) { next(error); }
   };
 }
+
+// A single statement captures a consistent snapshot, including account hashes.
+export async function backupText() {
+  const [row] = await sql`SELECT jsonb_object_agg(name,records)::text AS payload,
+    (SELECT count(*) FROM pg_tables WHERE schemaname='public') AS tables
+    FROM public.lela_collections`;
+  if (Number(row.tables)!==1 || !row.payload) throw Error("Review backup schema");
+  const data=JSON.parse(row.payload);
+  if (!Object.keys(initial).every(k=>Array.isArray(data[k])) || !data.users.some((u:Account)=>u.role==="ADMIN" && !u.disabled))
+    throw Error("Incomplete backup");
+  return String(row.payload);
+}
