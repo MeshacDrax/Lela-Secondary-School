@@ -18,7 +18,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: "2mb" }));
-app.use(morgan(env.NODE_ENV === "production" ? ":method :status :response-time ms" : "dev"));
+app.use(morgan(":method :status :response-time ms"));
 
 app.get("/health", (_req, res) => {
   res.json({

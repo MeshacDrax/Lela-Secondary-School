@@ -1,3 +1,4 @@
+import { prepareView } from "./views";
 import postgres from "postgres";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
@@ -17,7 +18,7 @@ const initial = {
   paymentRequests: [] as Record<string, unknown>[]
 };
 type Collections = typeof initial;
-type School = Collections & { moduleData: typeof seed.moduleData };
+export type School = Collections & { moduleData: typeof seed.moduleData };
 
 export async function initialize() {
   await sql.begin(async tx => {
@@ -73,7 +74,7 @@ async function snapshot(tx: postgres.Sql | postgres.TransactionSql, lock: boolea
 
 export function read(handler: (school: School, req: Request, res: Response, next: NextFunction) => unknown): RequestHandler {
   return async (req, res, next) => {
-    try { handler(await snapshot(sql, false), req, res, next); }
+    try { handler(prepareView(await snapshot(sql, false), req.user!), req, res, next); }
     catch (error) { next(error); }
   };
 }

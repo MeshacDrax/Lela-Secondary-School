@@ -59,5 +59,34 @@ try {
   }
   assert.equal((await call('academics',admin)).find(row=>row.id===mark.id).score,81);
   assert.equal((await call('finance',admin)).find(row=>row.studentId===studentId).paid,500);
+  const profile={name:"Register Test",className:"Grade 11",stream:"Gold",guardian:"Test Guardian",guardianPhone:"0700000000"};
+  await call("students/"+studentId,admin,profile,"PUT");
+  const parentEmail="guardian-"+email;
+  await call("students/"+studentId+"/parent",admin,{email:parentEmail,password:"ParentTesting123"});
+  const parent=await login(parentEmail,"ParentTesting123");
+  const account=(await call("finance",parent))[0];
+  await call("finance/fees/"+account.id,accountant,{tuition:900,boarding:500,other:100},"PUT");
+  const parentFees=await call("reports/finance",parent);
+  assert.equal(parentFees.length,1);
+  assert.equal(parentFees[0].balance,1000);
+  const results=await call("academics",parent);
+  assert.equal(results.length,1);
+  assert.equal(results[0].grade,"A");
+  const portal=await call("portal",parent);
+  assert.equal(portal.length,1);
+  assert.equal(portal[0].student,profile.name);
+  assert.match(portal[0].notifications,/1000|1,000/);
+  assert.equal((await call("dashboard",parent)).metrics[0].value,profile.name);
+  assert.equal((await call("attendance",parent)).length,1);
+  assert.ok(!(await call("search",parent)).some(r=>r.record.studentId===b.id));
+  await assert.rejects(call("attendance",admin,{studentId,status:"Present",date:"2026-01-02"}),/Already marked/);
+  await assert.rejects(call("students/"+studentId,parent,profile,"PUT"),/permission/);
+  const mpesa={studentId,amount:30,method:"M-Pesa",reference:Date.now().toString().slice(-10)};
+  await call("finance/payments",accountant,mpesa);
+  await assert.rejects(call("finance/payments",accountant,mpesa),/already recorded/);
+  assert.equal((await call("finance",parent))[0].balance,970);
+  const staff=(await call("teachers",admin)).find(t=>t.email===email.toLowerCase());
+  await call("teachers/"+staff.id,admin,{name:"New Name",role:"Teacher",classes:"Grade 11 Gold",subjects:"English, History"},"PUT");
+  assert.deepEqual((await call("teachers",admin)).find(t=>t.id===staff.id).subjects,["English","History"]);
   console.log('Persistence tests passed');
 } finally { await stop(); }

@@ -1,3 +1,5 @@
+import bcrypt from "bcryptjs";
+import { metrics, grade } from "../data/views";
 import { read, write } from "../data/database";
 import { Router } from "express";
 import { nanoid } from "nanoid";
@@ -127,13 +129,14 @@ router.get("/school", (_req, res) => {
   res.json({ data: schoolProfile });
 });
 
-router.get("/dashboard", requireAuth, read(({ moduleData }, req, res) => {
+router.get("/dashboard", requireAuth, read((school, req, res) => {
+  const { moduleData } = school;
   const modules = visibleModules(req.user!.role);
 
   res.json({
     data: {
       school: schoolProfile,
-      metrics: dashboardMetrics,
+      metrics: metrics(school, req.user!),
       modules,
       quickActions: [
         "Register student",
@@ -143,22 +146,9 @@ router.get("/dashboard", requireAuth, read(({ moduleData }, req, res) => {
         "Export finance report",
         "Run backup check"
       ],
-      charts: {
-        attendance: [
-          { label: "Mon", value: 93 },
-          { label: "Tue", value: 95 },
-          { label: "Wed", value: 91 },
-          { label: "Thu", value: 96 },
-          { label: "Fri", value: 94 }
-        ],
-        performance: [
-          { label: "Grade 10", value: 64 },
-          { label: "Grade 11", value: 71 },
-          { label: "Grade 12", value: 76 }
-        ]
-      },
-      notifications,
-      aiHighlights: moduleData.aiInsights
+      charts: { attendance: [], performance: [] },
+      notifications: [],
+      aiHighlights: canAccess(req.user!.role,"aiInsights") ? moduleData.aiInsights : []
     }
   });
 }));
@@ -294,6 +284,7 @@ router.put("/finance/expenses/:id", requireAuth, write(200, ({ auditLogs, expens
 
 router.post("/finance/payments/mpesa/initiate", requireAuth, authorize(["ADMIN", "ACCOUNTANT", "PARENT"]), write(202, ({ paymentRequests }, req) => {
   const { phone, amount, studentId } = req.body;
+  if(req.user!.role==="PARENT" && (!studentId || studentId!==req.user!.linkedStudentId)) throw new ApiError(403,"Invalid student");
 
   const request = {
     checkoutRequestId: `demo-${nanoid(10)}`,
@@ -405,6 +396,42 @@ router.put("/teachers/:id", requireAuth, authorize(leadership), write(200, ({ au
   return teacher;
 }));
 
+router.put("/students/:id", requireAuth, authorize(teachingStaff), write(200, ({students,finance,moduleData,auditLogs}, req) => {
+  const s = students.find(row=>row.id===req.params.id);
+  if (!s) throw new ApiError(404,"Student not found");
+  const {name,className,stream,guardian,guardianPhone} = req.body;
+  if (![name,stream,guardian,guardianPhone].every(v=>typeof v==="string") || !name.trim() || !secondaryGrades.includes(className))
+    throw new ApiError(400,"Check student details");
+  Object.assign(s,{name:name.trim(),className,stream,guardian,guardianPhone});
+  for (const row of [...finance,...moduleData.academics,...moduleData.attendance] as Record<string,unknown>[])
+    if (row.studentId===s.id) row.student=s.name;
+  auditLogs.unshift({id:nanoid(),actor:req.user!.name,action:"Edited "+s.admissionNumber,module:"Students",timestamp:new Date().toISOString(),severity:"Info"});
+  return s;
+}));
+
+router.post("/students/:id/parent", requireAuth, authorize(leadership), write(201, ({users,students},req)=>{
+  const s = students.find(row=>row.id===req.params.id);
+  const {email,password}=req.body;
+  if (!s || !s.guardian || typeof email!=="string" || !/^\S+@\S+\.\S+$/.test(email) || typeof password!=="string" || password.length<12)
+    throw new ApiError(400,"Provide a guardian, valid email and 12-character minimum password");
+  if(users.some(u=>u.email.toLowerCase()===email.toLowerCase())) throw new ApiError(409,"Email already registered");
+  users.push({id:nanoid(),email:email.toLowerCase(),name:s.guardian,role:"PARENT",avatarInitials:s.guardian.slice(0,2).toUpperCase(),linkedStudentId:s.id,passwordHash:bcrypt.hashSync(password,10)});
+  return {email};
+}));
+
+router.put("/finance/fees/:id", requireAuth, authorize(["ADMIN","ACCOUNTANT"]), write(200, ({students,finance,auditLogs},req)=>{
+  const f=finance.find(row=>row.id===req.params.id);
+  const s=students.find(row=>row.id===f?.studentId);
+  if(!f || !s) throw new ApiError(404,"Account unavailable");
+  const {tuition,boarding,other}=req.body;
+  if(![tuition,boarding,other].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000)) throw new ApiError(400,"Use non-negative whole KES amounts");
+  const billed=tuition+boarding+other;
+  Object.assign(f,{tuition,boarding,other,billed,balance:Math.max(0,billed-f.paid),credit:Math.max(0,f.paid-billed)});
+  s.feeBalance=f.balance;
+  auditLogs.unshift({id:nanoid(),actor:req.user!.name,action:"Set fees for "+s.admissionNumber+" to KES "+billed,module:"Finance",timestamp:new Date().toISOString(),severity:"Info"});
+  return f;
+}));
+
 router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), write(201, ({ auditLogs, finance, students }, req) => {
   if (
     typeof req.body?.name !== "string" ||
@@ -458,12 +485,20 @@ router.post("/students", requireAuth, authorize([...leadership, "TEACHER"]), wri
   return student;
 }));
 
+function validateDay(rows: unknown[], student: string, date: string, except?: unknown) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date)
+    throw new ApiError(400,"Invalid attendance date");
+  if ((rows as Record<string,unknown>[]).some(r=>r.studentId===student && r.date===date && r.id!==except))
+    throw new ApiError(409,"Already marked for this date. Edit the existing entry.");
+}
+
 router.post("/attendance", requireAuth, authorize(teachingStaff), write(201, ({ moduleData, students }, req) => {
   const { studentId, status, date, remarks } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   if (!student || !["Present", "Absent", "Late", "Excused"].includes(status) || typeof date !== "string") {
     throw new ApiError(400, "A valid student, date, and attendance status are required");
   }
+  validateDay(moduleData.attendance,student.id,date);
   const record = {
     id: `att-${nanoid(8)}`,
     date,
@@ -486,6 +521,7 @@ router.put("/attendance/:id", requireAuth, authorize(teachingStaff), write(200, 
   if (!(["Present", "Absent", "Late", "Excused"].includes(status)) || typeof date !== "string") {
     throw new ApiError(400, "A valid date and attendance status are required");
   }
+  validateDay(moduleData.attendance,String(record.studentId),date,record.id);
   Object.assign(record, { status, date, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
   return record;
 }));
@@ -494,7 +530,7 @@ router.post("/academics", requireAuth, authorize(teachingStaff), write(201, ({ m
   const { studentId, subject, assessment, score, remarks } = req.body ?? {};
   const student = students.find((record) => record.id === studentId);
   const numericScore = Number(score);
-  if (!student || typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
+  if (!student || typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || String(score ?? "").trim()==="" || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
     throw new ApiError(400, "Student, subject, assessment, and a score between 0 and 100 are required");
   }
   const record = {
@@ -504,7 +540,7 @@ router.post("/academics", requireAuth, authorize(teachingStaff), write(201, ({ m
     className: student.className,
     subject: subject.trim(),
     item: assessment.trim(),
-    score: numericScore,
+    score: numericScore, grade: grade(numericScore),
     remarks: typeof remarks === "string" ? remarks.trim() : "",
     status: "Submitted",
     recordedBy: req.user!.name
@@ -518,16 +554,23 @@ router.put("/academics/:id", requireAuth, authorize(teachingStaff), write(200, (
   const { subject, assessment, score, remarks } = req.body ?? {};
   const numericScore = Number(score);
   if (!record) throw new ApiError(404, "Academic record not found");
-  if (typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
+  if (typeof subject !== "string" || !subject.trim() || typeof assessment !== "string" || !assessment.trim() || String(score ?? "").trim()==="" || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > 100) {
     throw new ApiError(400, "Subject, assessment, and a score between 0 and 100 are required");
   }
-  Object.assign(record, { subject: subject.trim(), item: assessment.trim(), score: numericScore, remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
+  Object.assign(record, { subject: subject.trim(), item: assessment.trim(), score: numericScore, grade: grade(numericScore), remarks: typeof remarks === "string" ? remarks.trim() : "", updatedBy: req.user!.name });
   return record;
 }));
 
 router.get("/finance/payments", requireAuth, authorize(financeViewRoles), read(({ paymentTransactions }, _req, res) => {
   res.json({ data: paymentTransactions });
 }));
+
+function validateReceipt(rows: Record<string,unknown>[], method:string, ref:string, supplied:unknown, except?:unknown) {
+  if (method.trim().toLowerCase()==="m-pesa" && (typeof supplied!=="string" || !/^[a-z0-9]{10}$/i.test(supplied.trim())))
+    throw new ApiError(400,"Enter the 10-character M-Pesa confirmation code");
+  if (rows.some(p=>p.id!==except && String(p.reference).toUpperCase()===ref.toUpperCase()))
+    throw new ApiError(409,"Payment reference already recorded");
+}
 
 router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), write(201, ({ auditLogs, finance, paymentTransactions, students }, req) => {
   const { studentId, amount, method, reference } = req.body ?? {};
@@ -548,10 +591,12 @@ router.post("/finance/payments", requireAuth, authorize(["ACCOUNTANT"]), write(2
     status: "Submitted",
     recordedBy: req.user!.name
   };
+  validateReceipt(paymentTransactions,payment.method,payment.reference,reference);
   paymentTransactions.unshift(payment);
   account.paid += numericAmount;
   account.balance = Math.max(account.billed - account.paid, 0);
   account.lastReceipt = payment.reference;
+  Object.assign(account,{credit:Math.max(0,account.paid-account.billed)});
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Recorded fee payment ${payment.reference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
   return payment;
@@ -570,10 +615,12 @@ router.put("/finance/payments/:id", requireAuth, authorize(["ACCOUNTANT"]), writ
   if (!account || !student) throw new ApiError(404, "Student finance account not found");
   const previousAmount = Number(payment.amount);
   const nextReference = typeof reference === "string" && reference.trim() ? reference.trim() : String(payment.reference);
+  validateReceipt(paymentTransactions,method,nextReference,reference,payment.id);
   Object.assign(payment, { amount: numericAmount, method: method.trim(), reference: nextReference, updatedBy: req.user!.name });
   account.paid += numericAmount - previousAmount;
   account.balance = Math.max(account.billed - account.paid, 0);
   account.lastReceipt = nextReference;
+  Object.assign(account,{credit:Math.max(0,account.paid-account.billed)});
   student.feeBalance = account.balance;
   auditLogs.unshift({ id: `log-${nanoid(8)}`, actor: req.user!.name, action: `Edited fee payment ${nextReference} for ${student.name}`, module: "Finance", timestamp: new Date().toISOString(), severity: "Info" });
   return payment;

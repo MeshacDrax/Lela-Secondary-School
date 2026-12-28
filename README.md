@@ -64,3 +64,15 @@ See:
 - [Database schema guide](docs/DATABASE.md)
 - [Deployment guide](docs/DEPLOYMENT.md)
 - [Security guide](docs/SECURITY.md)
+
+## School workflows
+
+Use an API-connected session for the full workflows. GitHub Pages without an API is an isolated demo. Existing parent and student sessions must sign in again for the linked student ID to appear in their token.
+
+- Home refreshes totals on navigation, focus and every minute while visible. Attendance uses Nairobi dates and counts late arrivals as present.
+- In Students, select a profile to print an ID or edit details. An administrator or principal can create a parent login after verifying the guardian. Each login links to one student.
+- In Academics, enter a score out of 100. Report cards cover the selected student's filtered results, with an unweighted mean. Confirm the provisional A/B/C/D thresholds of 80/70/60/50 with the school before official use.
+- In Finance, select an account to set tuition, boarding and other charges in whole KES. The accountant records externally verified M-Pesa codes and prints receipts. No funds are transferred or automatically reconciled.
+- In Teachers & Staff, filter by subject and open a teacher to change classes and subjects.
+- In Attendance, choose a date and class. Changing a status saves it immediately. Clear the search to see the daily register and print it.
+- Family updates show linked marks, balances and absence notices inside the portal. They do not send SMS or email.

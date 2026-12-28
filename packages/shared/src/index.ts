@@ -17,6 +17,7 @@ export const secondaryGrades = ["Grade 10", "Grade 11", "Grade 12"] as const;
 export type SecondaryGrade = (typeof secondaryGrades)[number];
 
 export interface AuthUser {
+  linkedStudentId?: string;
   id: string;
   name: string;
   email: string;

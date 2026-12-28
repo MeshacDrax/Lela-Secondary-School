@@ -17,6 +17,7 @@ const loginSchema = z.object({
 function toAuthUser(user: Account): AuthUser {
   return {
     id: user.id,
+    linkedStudentId: user.linkedStudentId,
     name: user.name,
     email: user.email,
     role: user.role,

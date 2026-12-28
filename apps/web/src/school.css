@@ -1,0 +1,114 @@
+.school-tools {
+  padding: clamp(16px, 3vw, 28px);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.school-tools :is(h2, h3, p) {
+  margin: 0;
+}
+.school-tools small,
+.school-tools label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.school-tools :is(input, select) {
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 9px;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+.school-tools form,
+.school-split,
+.school-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.school-split {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+}
+.school-line,
+.school-heading,
+.school-shortcuts button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.school-shortcuts button {
+  background: var(--surface);
+  color: var(--text);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-weight: 650;
+}
+.school-shortcuts button:hover {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+.school-tools summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 14px 0;
+}
+.school-heading {
+  justify-content: start;
+  margin-bottom: 12px;
+}
+.student-id {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-top: 7px solid var(--green);
+  border-radius: 14px;
+  background: var(--surface-strong);
+  max-width: 420px;
+}
+.school-print {
+  overflow-wrap: anywhere;
+}
+.school-print small {
+  margin: 8px 0;
+}
+.school-tools [role="status"]:empty {
+  display: none;
+}
+@media print {
+  body:has(.school-print)
+    *:not(:has(.school-print), .school-print, .school-print *) {
+    display: none !important;
+  }
+  body:has(.school-print) *:has(.school-print) {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    height: auto !important;
+  }
+  .school-print select {
+    display: none !important;
+  }
+  .school-print,
+  .school-print * {
+    color: black !important;
+    background: white !important;
+  }
+  .school-line,
+  .student-id {
+    break-inside: avoid;
+  }
+}

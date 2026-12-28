@@ -1,3 +1,4 @@
+import SchoolTools from "./SchoolTools";
 import { useEffect, useMemo, useState } from "react";
 import type { AuthUser, Role } from "@lela/shared";
 import {
@@ -27,7 +28,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { apiRequest, downloadOfflineReport, downloadReport, login, realtimeUrl } from "./api/client";
+import { apiRequest, downloadOfflineReport, downloadReport, login } from "./api/client";
 import { fallbackDashboard, fallbackExpenseRecords, fallbackPaymentRecords, fallbackRecords } from "./data/fallback";
 
 type ModuleItem = {
@@ -249,7 +250,8 @@ export default function App() {
   const stored = readStoredAuth();
   const [token, setToken] = useState(stored?.token ?? "");
   const [user, setUser] = useState<AuthUser | null>(stored?.user ?? null);
-  const [dashboard, setDashboard] = useState<DashboardData>(fallbackDashboard);
+  const [dashboard, setDashboard] = useState<DashboardData>(offlineDemo ? fallbackDashboard : {...fallbackDashboard, metrics: [], modules: []});
+  const [revision,refresh] = useState(0);
   const [activeModule, setActiveModule] = useState("dashboard");
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [studentDirectory, setStudentDirectory] = useState<RecordRow[]>([]);
@@ -266,10 +268,12 @@ export default function App() {
       return;
     }
 
+    let current=true;
     apiRequest<DashboardData>("/api/dashboard", token)
-      .then((data) => setDashboard(data))
+      .then((data) => current && setDashboard(data))
       .catch(() => setNotice("Dashboard unavailable"));
-  }, [token]);
+    return ()=>{current=false};
+  }, [token, activeModule, revision]);
 
   useEffect(() => {
     if (!token || activeModule === "dashboard") {
@@ -289,11 +293,13 @@ export default function App() {
       return;
     }
 
+    let current=true;
     apiRequest<RecordRow[]>(`/api/${activeModule}?q=${encodeURIComponent(query)}`, token)
-      .then((data) => setRecords(data))
-      .catch(() => { setRecords([]); setNotice("Could not load school records"); })
-      .finally(() => setLoading(false));
-  }, [activeModule, query, token]);
+      .then((data) => current && setRecords(data))
+      .catch(() => { if(!current)return; setRecords([]); setNotice("Could not load school records"); })
+      .finally(() => current && setLoading(false));
+    return ()=>{current=false};
+  }, [activeModule, query, token, revision]);
 
   useEffect(() => {
     if (!token || !user || !["ADMIN", "PRINCIPAL", "TEACHER", "ACCOUNTANT"].includes(user.role)) return;
@@ -301,8 +307,10 @@ export default function App() {
       setStudentDirectory([...readOfflineRecords("students"), ...fallbackRecords.students]);
       return;
     }
-    apiRequest<RecordRow[]>("/api/students", token).then(setStudentDirectory).catch(() => setStudentDirectory([]));
-  }, [token, user]);
+    const controller=new AbortController();
+    apiRequest<RecordRow[]>("/api/students", token,{signal:controller.signal}).then(setStudentDirectory).catch(() => { if (!controller.signal.aborted) setStudentDirectory([]); });
+    return ()=>controller.abort();
+  }, [token, user, revision]);
 
   useEffect(() => {
     if (activeModule !== "finance" || !token || !user || !["ADMIN", "PRINCIPAL", "DEPUTY_PRINCIPAL", "ACCOUNTANT"].includes(user.role)) return;
@@ -312,24 +320,27 @@ export default function App() {
       setExpenseRecords(readOfflineRecords("expenses").length ? readOfflineRecords("expenses") : fallbackExpenseRecords);
       return;
     }
-    apiRequest<RecordRow[]>("/api/finance/payments", token).then(setPaymentHistory).catch(() => setPaymentHistory([]));
-    apiRequest<RecordRow[]>("/api/finance/expenses", token).then(setExpenseRecords).catch(() => setExpenseRecords([]));
-  }, [activeModule, token, user]);
+    const controller=new AbortController();
+    const options={signal:controller.signal};
+    apiRequest<RecordRow[]>("/api/finance/payments", token, options).then(setPaymentHistory).catch(() => {if (!controller.signal.aborted) setPaymentHistory([]);});
+    apiRequest<RecordRow[]>("/api/finance/expenses", token, options).then(setExpenseRecords).catch(() => {if (!controller.signal.aborted) setExpenseRecords([]);});
+    return ()=>controller.abort();
+  }, [activeModule, token, user, revision]);
 
   useEffect(() => {
     if (!token || token.startsWith("offline-")) {
       return;
     }
 
-    const stream = new EventSource(realtimeUrl(token));
-    stream.addEventListener("notification", (event) => {
-      const payload = JSON.parse(event.data);
-      setNotice(payload.title ?? "New notification");
-    });
-    stream.onerror = () => stream.close();
-
-    return () => stream.close();
-  }, [token]);
+    const reload = () => refresh(value => value + 1);
+    window.addEventListener("focus", reload);
+    const timer = ["dashboard","portal"].includes(activeModule)
+      ? window.setInterval(() => { if (!document.hidden) reload(); }, 60000) : undefined;
+    return () => {
+      window.removeEventListener("focus", reload);
+      window.clearInterval(timer);
+    };
+  }, [token,activeModule]);
 
   const selectedModule = useMemo(
     () => dashboard.modules.find((module) => module.key === activeModule),
@@ -388,6 +399,7 @@ export default function App() {
 
   function handleLogout() {
     localStorage.removeItem("lela-auth");
+    setDashboard({...fallbackDashboard, metrics: [], modules: []}); setStudentDirectory([]); setPaymentHistory([]); setExpenseRecords([]);setQuery("");
     setToken("");
     setUser(null);
     setRecords([]);
@@ -457,6 +469,7 @@ export default function App() {
     });
     setRecords((current) => [student, ...current]);
     setStudentDirectory((current) => [student, ...current]);
+    refresh(n=>n+1);
     setNotice(`${String(student.name)} admitted successfully`);
     return student;
   }
@@ -542,6 +555,7 @@ export default function App() {
     } else if (kind === "expense") {
       setExpenseRecords((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
     } else setRecords((current) => existing ? current.map((item) => item.id === saved.id ? saved : item) : [saved, ...current]);
+    refresh(n=>n+1);
     setNotice(existing ? "Record updated" : "Record submitted");
     return saved;
   }
@@ -599,7 +613,7 @@ export default function App() {
                 key={module.key}
                 className={activeModule === module.key ? "nav-item active" : "nav-item"}
                 onClick={() => {
-                  setActiveModule(module.key);
+                  setQuery(""); if (module.key !== activeModule) setRecords([]); setActiveModule(module.key);
                 }}
               >
                 <Icon size={18} />
@@ -638,9 +652,10 @@ export default function App() {
         <main>
           {token.startsWith("offline-") && <p role="status">Offline demo · Changes stay in this browser only.</p>}
           {activeModule === "dashboard" ? (
-            <DashboardView data={dashboard} />
+            <DashboardView data={dashboard} navigate={key=>{setRecords([]);setQuery("");setActiveModule(key)}} />
           ) : (
-            <ModuleView
+            <ModuleView key={activeModule}
+              tools={(!query || activeModule!=="attendance") && <SchoolTools area={activeModule} rows={records} students={studentDirectory} role={user.role} token={token} reload={()=>refresh(n=>n+1)}/>}
               module={selectedModule}
               records={records}
               query={query}
@@ -740,7 +755,7 @@ function LoginScreen({
   );
 }
 
-function DashboardView({ data }: { data: DashboardData }) {
+function DashboardView({ data, navigate }: { data: DashboardData; navigate:(key:string)=>void }) {
   return (
     <div className="dashboard-grid">
       <section className="school-hero" aria-label="Lela Secondary School">
@@ -752,19 +767,10 @@ function DashboardView({ data }: { data: DashboardData }) {
         </div>
       </section>
 
-      <section className="mission-vision">
-        <article className="panel">
-          <p className="eyebrow">Our purpose</p>
-          <h2>Our Mission</h2>
-          <p>To provide quality education that nurtures knowledgeable, disciplined and responsible learners ready to serve their communities.</p>
-        </article>
-        <article className="panel">
-          <p className="eyebrow">Our aspiration</p>
-          <h2>Our Vision</h2>
-          <p>To be a centre of excellence that empowers every learner to reach their potential and contribute positively to society.</p>
-        </article>
-      </section>
-
+      <nav className="school-shortcuts" aria-label="Quick access">
+        {data.modules.filter(m=>["students","teachers","academics","attendance","finance","portal"].includes(m.key)).map(m=>
+          <button key={m.key} onClick={()=>navigate(m.key)}>{m.label}<ChevronRight size={16}/></button>)}
+      </nav>
       <section className="metric-grid">
         {data.metrics.map((metric) => (
           <article className={`metric-card metric-${metric.tone}`} key={metric.label}>
@@ -779,6 +785,7 @@ function DashboardView({ data }: { data: DashboardData }) {
 }
 
 function ModuleView({
+  tools,
   module,
   records,
   query,
@@ -794,6 +801,7 @@ function ModuleView({
   onWorkflow,
   onExpenseDecision
 }: {
+  tools: React.ReactNode;
   module?: ModuleItem;
   records: RecordRow[];
   query: string;
@@ -888,6 +896,7 @@ function ModuleView({
         ) : null}
       </section>
 
+      {tools}
       <section className="record-summary">
         <article>
           <span>Total Records</span>
@@ -1139,7 +1148,7 @@ function WorkflowModal({
     subjects: Array.isArray(record?.subjects) ? record.subjects.join(", ") : "",
     classes: Array.isArray(record?.classes) ? record.classes.join(", ") : "",
     studentId: String(record?.studentId ?? linkedStudent?.id ?? ""),
-    date: String(record?.date ?? new Date().toISOString().slice(0, 10)),
+    date: String(record?.date ?? new Date().toLocaleDateString("sv-SE",{timeZone:"Africa/Nairobi"})),
     status: String(record?.status ?? "Present"),
     remarks: String(record?.remarks ?? ""),
     subject: String(record?.subject ?? ""),
